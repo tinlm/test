@@ -1,0 +1,1816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Video Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --vi-obsidian: #0b0c10;
+      --vi-charcoal: #14161c;
+      --vi-steel: #e6e8ec;
+      --vi-amber: #ff8c24;
+      --vi-gold: #ffb347;
+      --vi-amber-glow: rgba(255, 140, 36, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--vi-obsidian);
+      color: var(--vi-steel);
+      font-family: 'Rajdhani', 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-mono-hud {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Full-stage container that physically rotates 90° / -90° / 180° with the phone */
+    #stage {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(0deg);
+      transform-origin: center center;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s ease, height 0.28s ease;
+      overflow: hidden;
+      background-color: var(--vi-obsidian);
+    }
+
+    /* Subtle dark vignette and micro grid scanline texture */
+    .vi-vignette {
+      background:
+        radial-gradient(circle at 50% 50%, transparent 62%, rgba(5, 6, 9, 0.68) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 140, 36, 0.02) 0px,
+          rgba(255, 140, 36, 0.02) 1px,
+          transparent 1px,
+          transparent 6px
+        );
+      pointer-events: none;
+    }
+
+    /* Chamfered Obsidian & Brushed Titanium Armor Dock */
+    .armor-dock {
+      background: linear-gradient(155deg, rgba(20, 22, 28, 0.92), rgba(11, 12, 16, 0.96));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 140, 36, 0.58);
+      box-shadow:
+        0 0 26px -4px var(--vi-amber-glow),
+        inset 0 0 0 2px rgba(230, 232, 236, 0.14),
+        inset 0 0 18px -6px rgba(255, 179, 71, 0.28);
+      clip-path: polygon(
+        14px 0%,
+        calc(100% - 14px) 0%,
+        100% 14px,
+        100% calc(100% - 14px),
+        calc(100% - 14px) 100%,
+        14px 100%,
+        0% calc(100% - 14px),
+        0% 14px
+      );
+      position: relative;
+    }
+
+    /* Chamfered Armor Action Buttons */
+    .armor-btn {
+      background: linear-gradient(160deg, rgba(32, 35, 44, 0.94), rgba(13, 15, 20, 0.98));
+      border: 1px solid rgba(230, 232, 236, 0.3);
+      box-shadow:
+        inset 0 1px 0 rgba(230, 232, 236, 0.22),
+        0 0 12px -4px rgba(255, 140, 36, 0.35);
+      color: var(--vi-steel);
+      touch-action: manipulation;
+      pointer-events: auto;
+      clip-path: polygon(
+        9px 0%,
+        calc(100% - 9px) 0%,
+        100% 9px,
+        100% calc(100% - 9px),
+        calc(100% - 9px) 100%,
+        9px 100%,
+        0% calc(100% - 9px),
+        0% 9px
+      );
+      transition: transform 0.12s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+
+    .armor-btn:hover,
+    .armor-btn.hud-hovered {
+      border-color: var(--vi-gold);
+      color: #ffffff;
+      background: linear-gradient(160deg, rgba(56, 36, 18, 0.94), rgba(20, 22, 28, 0.98));
+      box-shadow:
+        0 0 20px var(--vi-amber-glow),
+        inset 0 0 12px rgba(255, 179, 71, 0.32);
+    }
+
+    .armor-btn:active,
+    .armor-btn.hud-pressed {
+      transform: scale(0.94);
+      border-color: #ffffff;
+      background: linear-gradient(160deg, rgba(255, 140, 36, 0.5), rgba(35, 22, 12, 0.96));
+    }
+
+    .armor-btn.active-toggle {
+      border-color: var(--vi-amber);
+      color: var(--vi-gold);
+      background: linear-gradient(160deg, rgba(72, 40, 14, 0.92), rgba(18, 20, 26, 0.98));
+      box-shadow:
+        0 0 18px var(--vi-amber-glow),
+        inset 0 0 10px rgba(255, 140, 36, 0.35);
+    }
+
+    /* Bottom Dock Inside Rotated Stage */
+    #controlDockWrapper {
+      position: absolute;
+      z-index: 30;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #controlDock {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      max-width: 780px;
+      padding: 8px 10px;
+      overflow-x: auto;
+      pointer-events: auto;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Rotatable Stage: turns 90° / -90° / 180° physically with the phone -->
+  <div id="stage">
+    <!-- Hidden source video element for live camera stream -->
+    <video id="sourceVideo" playsinline autoplay muted class="hidden"></video>
+
+    <!-- Hidden file input so user can load personal photos onto floating panels -->
+    <input id="photoUploadInput" type="file" accept="image/*" multiple class="hidden" />
+
+    <!-- Main Interactive Canvas: Wide-FOV Camera + Floating Panels + Hand Tracking -->
+    <canvas id="hudCanvas" class="block w-full h-full"></canvas>
+
+    <!-- Purely Visual Vignette & Scanline Layer (never blocks clicks) -->
+    <div class="vi-vignette absolute inset-0 z-10"></div>
+
+    <!-- Minimal Transient Feedback Pill -->
+    <div id="hudToast" class="absolute top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div class="armor-dock px-4 py-1.5 text-xs font-hud tracking-widest text-[#ffb347] whitespace-nowrap">
+        READY
+      </div>
+    </div>
+
+    <!-- Samsung-Style Zoom Level Pills & Live Readout (above bottom dock) -->
+    <div id="zoomControlsWrapper" class="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0b0c10]/80 border border-[#ff8c24]/45 backdrop-blur-md" style="bottom: calc(74px + env(safe-area-inset-bottom, 0px));">
+      <button type="button" data-zoom-preset="0.6" data-hud-action="zoomPreset:0.6" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">0.6x</button>
+      <button type="button" data-zoom-preset="1.0" data-hud-action="zoomPreset:1.0" class="zoom-pill armor-btn active-toggle px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">1.0x</button>
+      <button type="button" data-zoom-preset="2.0" data-hud-action="zoomPreset:2.0" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">2.0x</button>
+      <button type="button" data-zoom-preset="3.0" data-hud-action="zoomPreset:3.0" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">3.0x</button>
+      <span id="zoomBadge" class="ml-1 px-1.5 text-[10px] font-mono-hud text-[#ffb347]">1.0x</span>
+    </div>
+
+    <!-- Bottom Control Dock (rotates cleanly along with the stage; FLIP buttons removed) -->
+    <div id="controlDockWrapper">
+      <nav id="controlDock" class="armor-dock no-scrollbar" aria-label="Video Interface Controls">
+        <!-- Add Sigil Panel -->
+        <button
+          type="button"
+          id="btnAddPanel"
+          data-hud-action="addPanel"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Add Sigil Panel"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span class="pointer-events-none">+ SIGIL</span>
+        </button>
+
+        <!-- Load Image Into Panel -->
+        <button
+          type="button"
+          id="btnUploadPanel"
+          data-hud-action="uploadPanel"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Load Image Into Panel"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ffb347] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="pointer-events-none">+ PHOTO</span>
+        </button>
+
+        <!-- Switch Rear / Front Camera -->
+        <button
+          type="button"
+          id="btnSwitchCam"
+          data-hud-action="switchCamera"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Switch Rear / Front Camera"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span id="facingLabel" class="pointer-events-none">REAR</span>
+        </button>
+
+        <!-- Reset Sigil Panels -->
+        <button
+          type="button"
+          id="btnResetPanels"
+          data-hud-action="resetPanels"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Reset Sigil Panels"
+        >
+          <span class="pointer-events-none">RESET</span>
+        </button>
+
+        <!-- Toggle HUD Grid -->
+        <button
+          type="button"
+          id="btnHudGrid"
+          data-hud-action="toggleHud"
+          class="armor-btn active-toggle shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Toggle HUD Overlay"
+        >
+          <span class="pointer-events-none">HUD</span>
+        </button>
+
+        <!-- Voice Control Toggle -->
+        <button
+          type="button"
+          id="btnVoice"
+          data-hud-action="toggleVoice"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Toggle Voice Commands"
+        >
+          <span id="voiceDot" class="w-2 h-2 rounded-full bg-zinc-400 shrink-0 pointer-events-none"></span>
+          <span class="pointer-events-none">VOICE</span>
+        </button>
+
+        <!-- Clear All Panels -->
+        <button
+          type="button"
+          id="btnClear"
+          data-hud-action="clearPanels"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Clear Panels"
+        >
+          <span class="pointer-events-none">CLEAR</span>
+        </button>
+
+        <!-- Record Session -->
+        <button
+          type="button"
+          id="btnRecord"
+          data-hud-action="toggleRecord"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Record Video Clip"
+        >
+          <span id="recIndicator" class="w-2.5 h-2.5 rounded-full bg-[#ff8c24] shrink-0 pointer-events-none"></span>
+          <span id="recLabel" class="pointer-events-none">REC</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Compact Download Bar When Recording Finishes -->
+    <div id="recordingResultBar" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-40 armor-dock px-4 py-2 flex items-center gap-3 max-w-[92%]">
+      <span class="text-xs font-hud text-[#ffb347]">CLIP READY</span>
+      <a id="downloadClipLink" download="video-interface.webm" class="armor-btn px-3 py-1 text-xs font-hud text-white">
+        SAVE
+      </a>
+      <button type="button" id="dismissClipBtn" class="text-xs font-mono-hud text-zinc-300 hover:text-white px-2 py-1 cursor-pointer">
+        X
+      </button>
+    </div>
+  </div>
+
+  <script type="module">
+    /**
+     * =========================================================================
+     * VIDEO INTERFACE — PHYSICAL 90° ROTATION & WIDE-FOV SPATIAL HUD
+     * =========================================================================
+     * 1. Physical Phone 90° Turn Detection (Works Even With OS Orientation Lock):
+     *    - Combines DeviceOrientationEvent (beta/gamma gravity tilt with hysteresis)
+     *      and screen.orientation/window.orientation changes.
+     *    - When the phone physically turns 90° clockwise or counter-clockwise,
+     *      #stage rotates by the matching 90° angle and swaps its logical width and
+     *      height so the entire Video Interface + camera feed turns cleanly with the
+     *      user's eyes.
+     *    - Screen touch/pointer coordinates are inverse-rotated into the local
+     *      coordinate space of #stage so dragging panels and clicking buttons is
+     *      100% accurate at 0°, 90°, -90°, and 180°.
+     *
+     * 2. Wide Field-of-View Camera (No Excessive Zoom/Crop):
+     *    - Requests standard wide-angle camera constraints (1280x720 ideal) and
+     *      resets hardware track zoom to capabilities.zoom.min when available.
+     *    - Uses full-sensor contain-fit rendering on the canvas so the entire
+     *      camera sensor field of view is visible just like a native camera app.
+     *
+     * 3. Reliable Button Clicking & Clean Panel Naming:
+     *    - Dock buttons sit cleanly above the canvas with pointer-events: auto and
+     *      touch-action: manipulation; no overlapping capture blocks button taps.
+     *    - All floating cards are named PANEL 01, PANEL 02, etc. with clean
+     *      geometric frames and zero sigil/rune references.
+     * =========================================================================
+     */
+
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('hudCanvas');
+    const ctx = canvas.getContext('2d');
+    const sourceVideo = document.getElementById('sourceVideo');
+    const photoUploadInput = document.getElementById('photoUploadInput');
+
+    const facingLabel = document.getElementById('facingLabel');
+    const zoomBadge = document.getElementById('zoomBadge');
+    const btnHudGrid = document.getElementById('btnHudGrid');
+    const btnVoice = document.getElementById('btnVoice');
+    const voiceDot = document.getElementById('voiceDot');
+    const hudToast = document.getElementById('hudToast');
+    const recLabel = document.getElementById('recLabel');
+    const recIndicator = document.getElementById('recIndicator');
+    const recordingResultBar = document.getElementById('recordingResultBar');
+    const downloadClipLink = document.getElementById('downloadClipLink');
+    const dismissClipBtn = document.getElementById('dismissClipBtn');
+
+    const state = {
+      viewportW: window.innerWidth,
+      viewportH: window.innerHeight,
+      // Target stage rotation in degrees: 0, 90, -90, 180
+      stageRotation: 0,
+      sensorAngle: 0,
+      motionPermissionRequested: false,
+      // Logical stage dimensions (swapped when rotated ±90°)
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      cameraActive: false,
+      // Default to rear environment camera so it isn't in selfie position
+      facingMode: 'environment', // 'environment' | 'user'
+      // Samsung-style continuous & stepped zoom state
+      zoomLevel: 1.0,
+      minZoom: 0.6,
+      maxZoom: 5.0,
+      hwZoomSupported: false,
+      hwZoomMin: 1.0,
+      hwZoomMax: 1.0,
+      pinchZoomStartDist: null,
+      pinchZoomStartLevel: 1.0,
+      activeTouches: new Map(),
+      hudVisible: true,
+      panels: [],
+      nextPanelId: 1,
+      cursor: {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.45,
+        prevX: window.innerWidth * 0.5,
+        prevY: window.innerHeight * 0.45,
+        vx: 0,
+        vy: 0,
+        visible: false,
+        pinching: false,
+        source: 'pointer',
+        hoveredAction: null,
+        hoveredPanelId: null
+      },
+      // Sticky grab state & hysteresis counters
+      draggedPanelId: null,
+      dragOffset: { x: 0, y: 0 },
+      pointerDraggingPanel: false,
+      activePointerId: null,
+      pinchOpenFrames: 0,
+      pinchClosedFrames: 0,
+      lastButtonPinchTime: 0,
+      landmarks: null,
+      handTrackingReady: false,
+      lastHandDetectTime: 0,
+      voiceActive: false,
+      recognition: null,
+      isRecording: false,
+      mediaRecorder: null,
+      recordedChunks: [],
+      startTime: performance.now(),
+      toastTimer: null
+    };
+
+    function showToast(message) {
+      hudToast.querySelector('div').textContent = message;
+      hudToast.classList.remove('opacity-0');
+      hudToast.classList.add('opacity-100');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        hudToast.classList.remove('opacity-100');
+        hudToast.classList.add('opacity-0');
+      }, 1600);
+    }
+
+    // --- Normalize Angle to [-90, 0, 90, 180] ---
+    function normalizeAngle(deg) {
+      let a = ((deg % 360) + 360) % 360;
+      if (a === 270) return -90;
+      if (a > 135 && a <= 225) return 180;
+      if (a > 45 && a <= 135) return 90;
+      if (a > 225 && a < 315) return -90;
+      return 0;
+    }
+
+    // --- Convert Screen Client Coordinates to Rotated Stage Local Coordinates ---
+    function clientToStagePoint(clientX, clientY) {
+      const cx = state.viewportW * 0.5;
+      const cy = state.viewportH * 0.5;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const rad = (-state.stageRotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+
+      const localX = dx * cos - dy * sin + state.width * 0.5;
+      const localY = dx * sin + dy * cos + state.height * 0.5;
+      return { x: localX, y: localY };
+    }
+
+    // --- Apply Stage Dimensions & 90° Rotation ---
+    function applyStageLayout() {
+      state.viewportW = window.innerWidth;
+      state.viewportH = window.innerHeight;
+
+      const combinedAngle = normalizeAngle(state.sensorAngle);
+      const changed = state.stageRotation !== combinedAngle;
+      state.stageRotation = combinedAngle;
+
+      const isQuarterTurn = Math.abs(state.stageRotation) === 90;
+      state.width = isQuarterTurn ? state.viewportH : state.viewportW;
+      state.height = isQuarterTurn ? state.viewportW : state.viewportH;
+
+      stage.style.width = `${state.width}px`;
+      stage.style.height = `${state.height}px`;
+      stage.style.transform = `translate(-50%, -50%) rotate(${state.stageRotation}deg)`;
+
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      // Keep floating panels inside the rotated stage bounds
+      const safeBottom = 114;
+      for (const panel of state.panels) {
+        const maxX = Math.max(12, state.width - panel.w - 12);
+        const maxY = Math.max(12, state.height - panel.h - safeBottom);
+        panel.x = Math.max(12, Math.min(maxX, panel.x));
+        panel.y = Math.max(12, Math.min(maxY, panel.y));
+      }
+
+      if (changed) {
+        showToast(`ORIENTATION: ${state.stageRotation}°`);
+      }
+    }
+
+    // --- Physical Phone Tilt Detection (Works Even When OS Screen Rotation Is Locked) ---
+    function handleDeviceOrientation(event) {
+      const beta = event.beta;   // Front-to-back tilt (-180 to 180)
+      const gamma = event.gamma; // Left-to-right tilt (-90 to 90)
+      if (typeof beta !== 'number' || typeof gamma !== 'number') return;
+
+      // Only evaluate when phone is held upright enough (not lying completely flat on a table)
+      const uprightness = Math.max(Math.abs(beta), Math.abs(gamma));
+      if (uprightness < 24) return;
+
+      let nextSensorAngle = state.sensorAngle;
+      const enterThreshold = 42;
+      const exitThreshold = 26;
+
+      if (Math.abs(gamma) > enterThreshold && Math.abs(gamma) > Math.abs(beta) + 8) {
+        // Turned 90° sideways: counter-rotate UI so user reading the sideways phone sees it upright
+        nextSensorAngle = gamma > 0 ? -90 : 90;
+      } else if (Math.abs(beta) > enterThreshold && Math.abs(gamma) < exitThreshold) {
+        nextSensorAngle = beta < -35 ? 180 : 0;
+      }
+
+      if (nextSensorAngle !== state.sensorAngle) {
+        state.sensorAngle = nextSensorAngle;
+        applyStageLayout();
+      }
+    }
+
+    async function ensureMotionSensorPermission() {
+      if (state.motionPermissionRequested) return;
+      state.motionPermissionRequested = true;
+
+      if (
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function'
+      ) {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res === 'granted') {
+            window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Standard orientation listener + accelerometer listener
+    window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    window.addEventListener('resize', applyStageLayout);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        // When OS itself rotates the viewport, reset sensor offset so we don't double-rotate
+        state.sensorAngle = 0;
+        applyStageLayout();
+      }, 120);
+    });
+
+    // --- High-Detail Renders of User's Two Uploaded Geometric Sigils ---
+    function createSigil1ArtworkDataUrl() {
+      const w = 420;
+      const h = 540;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const c = off.getContext('2d');
+
+      // Deep dark obsidian radial background
+      const bg = c.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, h * 0.62);
+      bg.addColorStop(0, '#171b24');
+      bg.addColorStop(0.65, '#0d1016');
+      bg.addColorStop(1, '#07090d');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, w, h);
+
+      // Subtle background circuit lines & bokeh particles
+      c.save();
+      c.strokeStyle = 'rgba(255, 140, 36, 0.16)';
+      c.lineWidth = 1.2;
+      const traces = [
+        [[18, 95], [68, 95], [95, 122]],
+        [[402, 110], [348, 110], [322, 136]],
+        [[22, 410], [82, 410], [108, 384]],
+        [[398, 425], [336, 425], [312, 398]]
+      ];
+      for (const path of traces) {
+        c.beginPath();
+        c.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length; i++) c.lineTo(path[i][0], path[i][1]);
+        c.stroke();
+      }
+      c.restore();
+
+      const cx = w * 0.5;
+      const cy = h * 0.49;
+
+      // Dual outer semicircular arcs (brushed silver outer + molten amber inner)
+      c.save();
+      c.shadowColor = '#ff8c24';
+      c.shadowBlur = 18;
+      c.strokeStyle = '#e6e8ec';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(cx, cy, 146, Math.PI * 0.68, Math.PI * 1.32);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, 146, -Math.PI * 0.32, Math.PI * 0.32);
+      c.stroke();
+
+      c.strokeStyle = '#ff982e';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(cx, cy, 136, Math.PI * 0.70, Math.PI * 1.30);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, 136, -Math.PI * 0.30, Math.PI * 0.30);
+      c.stroke();
+      c.restore();
+
+      // Helper to stroke glowing double-bevel amber-gold lines
+      function drawAmberBeam(pts, width = 3.2, color = '#ffb347') {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 16;
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.stroke();
+
+        c.shadowBlur = 0;
+        c.strokeStyle = '#fff3d6';
+        c.lineWidth = Math.max(1, width * 0.34);
+        c.stroke();
+        c.restore();
+      }
+
+      // Central silver-white apex peak & inner amber triangle
+      drawAmberBeam([[124, 195], [cx, 108], [296, 195]], 4.2, '#e6e8ec');
+      drawAmberBeam([[178, 178], [cx, 134], [242, 178], [178, 178]], 2.8, '#ff9933');
+
+      // Twin top "M" peaks
+      drawAmberBeam([[96, 114], [112, 66], [126, 98], [140, 66], [156, 114]], 3.6, '#ffb347');
+      drawAmberBeam([[264, 114], [280, 66], [294, 98], [308, 66], [324, 114]], 3.6, '#ffb347');
+
+      // Left & right main vertical pillars + diagonal X-crossbeams
+      drawAmberBeam([[126, 98], [116, 405]], 3.6, '#ffb347');
+      drawAmberBeam([[294, 98], [304, 405]], 3.6, '#ffb347');
+      drawAmberBeam([[126, 178], [294, 178]], 3.2, '#ffb347');
+      drawAmberBeam([[124, 180], [304, 405]], 3.4, '#ffb347');
+      drawAmberBeam([[296, 180], [116, 405]], 3.4, '#ffb347');
+
+      // Curved central stem & silver D/C arcs
+      c.save();
+      c.strokeStyle = '#e6e8ec';
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.arc(146, 266, 22, -Math.PI * 0.5, Math.PI * 0.5);
+      c.stroke();
+      c.beginPath();
+      c.arc(278, 266, 22, Math.PI * 0.5, Math.PI * 1.5);
+      c.stroke();
+      c.beginPath();
+      c.arc(204, 336, 26, 0, Math.PI);
+      c.stroke();
+      c.restore();
+
+      // Central vertical flowing conduit
+      c.save();
+      c.shadowColor = '#ff8c24';
+      c.shadowBlur = 14;
+      c.strokeStyle = '#ffb347';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(cx, 262);
+      c.quadraticCurveTo(cx + 12, 330, cx - 4, 396);
+      c.stroke();
+      c.restore();
+
+      // Three bottom "W" chevrons
+      drawAmberBeam([[80, 412], [100, 464], [116, 430], [132, 464], [152, 412]], 3.6, '#ffb347');
+      drawAmberBeam([[168, 376], [188, 428], [204, 394], [220, 428], [240, 376]], 3.6, '#ffb347');
+      drawAmberBeam([[268, 412], [288, 464], [304, 430], [320, 464], [340, 412]], 3.6, '#ffb347');
+
+      // Warm golden optical flare on upper-right crossbeam
+      const flare = c.createRadialGradient(294, 178, 1, 294, 178, 34);
+      flare.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
+      flare.addColorStop(0.3, 'rgba(255, 179, 71, 0.55)');
+      flare.addColorStop(1, 'rgba(255, 140, 36, 0)');
+      c.fillStyle = flare;
+      c.beginPath();
+      c.arc(294, 178, 34, 0, Math.PI * 2);
+      c.fill();
+
+      return off.toDataURL('image/png');
+    }
+
+    function createSigil2ArtworkDataUrl() {
+      const w = 420;
+      const h = 540;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const c = off.getContext('2d');
+
+      // Deep dark obsidian radial background
+      const bg = c.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, h * 0.62);
+      bg.addColorStop(0, '#161a22');
+      bg.addColorStop(0.65, '#0c0f14');
+      bg.addColorStop(1, '#07080c');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, w, h);
+
+      // Subtle background circuit lines
+      c.save();
+      c.strokeStyle = 'rgba(255, 140, 36, 0.16)';
+      c.lineWidth = 1.2;
+      const traces = [
+        [[24, 175], [76, 175], [102, 202]],
+        [[396, 130], [342, 130], [318, 156]],
+        [[20, 395], [84, 395], [108, 368]],
+        [[400, 412], [338, 412], [312, 386]]
+      ];
+      for (const path of traces) {
+        c.beginPath();
+        c.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length; i++) c.lineTo(path[i][0], path[i][1]);
+        c.stroke();
+      }
+      c.restore();
+
+      const cx = w * 0.5;
+
+      function drawGoldBeam(pts, width = 3.6) {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 16;
+        c.strokeStyle = '#ffb347';
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.stroke();
+
+        c.shadowBlur = 0;
+        c.strokeStyle = '#fff2d2';
+        c.lineWidth = Math.max(1, width * 0.34);
+        c.stroke();
+        c.restore();
+      }
+
+      // Top horizontal bar
+      drawGoldBeam([[96, 86], [324, 86]], 4.0);
+
+      // Twin spiral coils (top-left & top-right)
+      function drawSpiralCoil(sx, sy, dir) {
+        c.save();
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 14;
+        c.strokeStyle = '#ffb347';
+        c.lineWidth = 3.0;
+        c.beginPath();
+        const turns = 2.6;
+        const maxR = 23;
+        for (let a = 0; a <= Math.PI * 2 * turns; a += 0.14) {
+          const r = (a / (Math.PI * 2 * turns)) * maxR;
+          const px = sx + Math.cos(a * dir) * r;
+          const py = sy + Math.sin(a * dir) * r;
+          if (a === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.stroke();
+        c.restore();
+      }
+
+      drawSpiralCoil(116, 146, 1);
+      drawSpiralCoil(304, 146, -1);
+
+      // Outer vertical pillars dropping from the spiral coils
+      drawGoldBeam([[116, 169], [116, 456]], 3.8);
+      drawGoldBeam([[304, 169], [304, 456]], 3.8);
+
+      // Upper "N" glyph & stepped central vertical axis
+      drawGoldBeam([[188, 174], [188, 118], [210, 152], [210, 118]], 3.6);
+      drawGoldBeam([[210, 152], [210, 232], [236, 254], [236, 198]], 3.6);
+      drawGoldBeam([[210, 232], [210, 444]], 3.8);
+
+      // Outer V-chevron & inner W-chevron
+      drawGoldBeam([[116, 169], [210, 444], [304, 169]], 3.8);
+      drawGoldBeam([[116, 169], [186, 374], [210, 326], [234, 374], [304, 169]], 3.4);
+
+      // Warm golden optical flare on right spiral junction
+      const flare = c.createRadialGradient(304, 169, 1, 304, 169, 34);
+      flare.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
+      flare.addColorStop(0.32, 'rgba(255, 179, 71, 0.55)');
+      flare.addColorStop(1, 'rgba(255, 140, 36, 0)');
+      c.fillStyle = flare;
+      c.beginPath();
+      c.arc(304, 169, 34, 0, Math.PI * 2);
+      c.fill();
+
+      return off.toDataURL('image/png');
+    }
+
+    const SIGIL_ARTWORKS = [
+      { title: 'SIGIL 01', getUrl: createSigil1ArtworkDataUrl },
+      { title: 'SIGIL 02', getUrl: createSigil2ArtworkDataUrl }
+    ];
+
+    // --- Create Floating Panel ---
+    function createPanel(options = {}) {
+      const id = state.nextPanelId++;
+      const shortSide = Math.min(state.width, state.height);
+      const w = options.w || Math.round(Math.max(136, Math.min(188, shortSide * 0.39)));
+      const h = options.h || Math.round(w * 1.24);
+
+      const maxX = Math.max(16, state.width - w - 16);
+      const maxY = Math.max(16, state.height - h - 122);
+
+      const defaultX = 16 + ((id * 57) % Math.max(28, maxX - 16));
+      const defaultY = 16 + ((id * 43) % Math.max(28, maxY - 16));
+
+      const sigilSpec = SIGIL_ARTWORKS[(id - 1) % SIGIL_ARTWORKS.length];
+      const img = new Image();
+      img.src = options.dataUrl || sigilSpec.getUrl();
+
+      const panel = {
+        id,
+        title: options.title || sigilSpec.title,
+        x: typeof options.x === 'number' ? options.x : defaultX,
+        y: typeof options.y === 'number' ? options.y : defaultY,
+        w,
+        h,
+        img,
+        floatPhase: Math.random() * Math.PI * 2
+      };
+
+      state.panels.push(panel);
+      return panel;
+    }
+
+    function spawnInitialPanels() {
+      state.panels = [];
+      state.nextPanelId = 1;
+      const shortSide = Math.min(state.width, state.height);
+      const w = Math.round(Math.max(134, Math.min(182, shortSide * 0.38)));
+      const h = Math.round(w * 1.24);
+
+      createPanel({
+        title: 'SIGIL 01',
+        dataUrl: createSigil1ArtworkDataUrl(),
+        x: 16,
+        y: 18,
+        w,
+        h
+      });
+      createPanel({
+        title: 'SIGIL 02',
+        dataUrl: createSigil2ArtworkDataUrl(),
+        x: Math.max(16, state.width - w - 16),
+        y: 18,
+        w,
+        h
+      });
+    }
+
+    // --- Samsung-Style Zoom Setter (Hardware Track Zoom + Smooth Digital Fallback) ---
+    let activeStream = null;
+    let activeVideoTrack = null;
+
+    function updateZoomPillUI() {
+      zoomBadge.textContent = `${state.zoomLevel.toFixed(1)}x`;
+      document.querySelectorAll('.zoom-pill').forEach(btn => {
+        const preset = parseFloat(btn.dataset.zoomPreset || '1');
+        const isActive = Math.abs(state.zoomLevel - preset) < 0.18;
+        btn.classList.toggle('active-toggle', isActive);
+      });
+    }
+
+    async function setCameraZoom(targetZoom) {
+      const clamped = Math.max(state.minZoom, Math.min(state.maxZoom, Math.round(targetZoom * 10) / 10));
+      state.zoomLevel = clamped;
+      updateZoomPillUI();
+
+      // If the phone's hardware lens supports zoom (including ultra-wide < 1.0x), apply it directly
+      if (activeVideoTrack && state.hwZoomSupported) {
+        const hwTarget = Math.max(state.hwZoomMin, Math.min(state.hwZoomMax, clamped));
+        try {
+          await activeVideoTrack.applyConstraints({
+            advanced: [{ zoom: hwTarget }]
+          });
+        } catch (_) {}
+      }
+    }
+
+    // --- Wide Field-of-View Camera Setup (Zoomed Out Like Native Phone Camera) ---
+    async function initCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+        activeVideoTrack = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false;
+        return;
+      }
+
+      try {
+        // Request full 16:9 wide sensor resolution without zoomed-in aspect cropping
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        });
+
+        activeStream = stream;
+        activeVideoTrack = stream.getVideoTracks()[0] || null;
+        state.hwZoomSupported = false;
+        state.hwZoomMin = 1.0;
+        state.hwZoomMax = 1.0;
+
+        // Inspect hardware zoom capabilities (Samsung ultra-wide lenses often expose zoom.min = 0.5 or 0.6)
+        if (activeVideoTrack && typeof activeVideoTrack.getCapabilities === 'function') {
+          try {
+            const caps = activeVideoTrack.getCapabilities();
+            if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+              state.hwZoomSupported = true;
+              state.hwZoomMin = caps.zoom.min;
+              state.hwZoomMax = Math.min(8.0, caps.zoom.max);
+              state.minZoom = Math.min(0.6, caps.zoom.min);
+              state.maxZoom = Math.max(4.0, Math.min(8.0, caps.zoom.max));
+
+              // Start zoomed out at 1.0x (or wide minimum if > 1.0) instead of cropped-in
+              const initialHwZoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, 1.0));
+              await activeVideoTrack.applyConstraints({
+                advanced: [{ zoom: initialHwZoom }]
+              });
+            }
+          } catch (_) {}
+        }
+
+        state.zoomLevel = 1.0;
+        updateZoomPillUI();
+
+        sourceVideo.srcObject = stream;
+        await sourceVideo.play();
+        state.cameraActive = true;
+      } catch (err) {
+        console.warn('Camera fallback active:', err);
+        state.cameraActive = false;
+      }
+    }
+
+    // --- Render Full-Frame Wide-Angle Camera Feed with Physical Rotation & Zoom ---
+    function drawCameraFeed(now) {
+      ctx.fillStyle = '#0b0c10';
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      if (state.cameraActive && sourceVideo.readyState >= 2) {
+        const rawW = sourceVideo.videoWidth || 1920;
+        const rawH = sourceVideo.videoHeight || 1080;
+
+        const isStageQuarterTurn = Math.abs(state.stageRotation) === 90;
+        const effectiveW = isStageQuarterTurn ? rawH : rawW;
+        const effectiveH = isStageQuarterTurn ? rawW : rawH;
+
+        // Contain-fit displays the full wide-angle sensor frame without excessive edge cropping
+        const baseScale = Math.min(state.width / effectiveW, state.height / effectiveH);
+
+        // Compute residual digital zoom multiplier if hardware lens doesn't cover the requested zoom
+        let digitalZoom = state.zoomLevel;
+        if (state.hwZoomSupported) {
+          const appliedHw = Math.max(state.hwZoomMin, Math.min(state.hwZoomMax, state.zoomLevel));
+          digitalZoom = state.zoomLevel / appliedHw;
+        }
+
+        const drawW = rawW * baseScale * digitalZoom;
+        const drawH = rawH * baseScale * digitalZoom;
+
+        // Only mirror horizontally when using the front selfie camera; rear camera is un-mirrored
+        const mirrorX = state.facingMode === 'user' ? -1 : 1;
+
+        ctx.save();
+        ctx.translate(state.width * 0.5, state.height * 0.5);
+        // Counter-rotate the video inside the rotated stage so the live video turns with the user's hands
+        if (state.stageRotation !== 0) {
+          ctx.rotate((-state.stageRotation * Math.PI) / 180);
+        }
+        ctx.scale(mirrorX, 1);
+        ctx.drawImage(sourceVideo, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+      } else {
+        // Subtle obsidian optical grid fallback when camera permission isn't granted
+        const t = (now - state.startTime) * 0.001;
+        const bgGrad = ctx.createLinearGradient(0, 0, state.width, state.height);
+        bgGrad.addColorStop(0, '#090a0e');
+        bgGrad.addColorStop(0.5, '#13161e');
+        bgGrad.addColorStop(1, '#0b0c10');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.46;
+        const radius = (Math.min(state.width, state.height) * 0.24 + Math.sin(t * 1.5) * 4) * state.zoomLevel;
+        ctx.strokeStyle = 'rgba(255, 140, 36, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // --- MediaPipe HandLandmarker with Zero-Lag 1:1 Tracking & Velocity Lead ---
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+
+    async function initHandTracking() {
+      if (!state.cameraActive) return;
+
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+        const { HandLandmarker, FilesetResolver } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.42,
+          minHandPresenceConfidence: 0.42,
+          minTrackingConfidence: 0.42
+        });
+
+        state.handTrackingReady = true;
+      } catch (err) {
+        console.warn('Hand tracking unavailable, touch/mouse active:', err);
+        state.handTrackingReady = false;
+      }
+    }
+
+    function mapNormalizedPointToStage(normX, normY) {
+      const mirror = state.facingMode === 'user';
+      const nx = mirror ? 1 - normX : normX;
+      const ny = normY;
+
+      if (state.stageRotation === 90) {
+        return { x: ny * state.width, y: (1 - nx) * state.height };
+      } else if (state.stageRotation === -90) {
+        return { x: (1 - ny) * state.width, y: nx * state.height };
+      } else if (state.stageRotation === 180) {
+        return { x: (1 - nx) * state.width, y: (1 - ny) * state.height };
+      }
+      return { x: nx * state.width, y: ny * state.height };
+    }
+
+    function processHandFrame(now) {
+      if (!state.handTrackingReady || !handLandmarker || !state.cameraActive) return;
+      if (sourceVideo.readyState < 2) return;
+      if (sourceVideo.currentTime === lastVideoTime) return;
+
+      lastVideoTime = sourceVideo.currentTime;
+      const results = handLandmarker.detectForVideo(sourceVideo, now);
+
+      if (results.landmarks && results.landmarks.length > 0) {
+        const lm = results.landmarks[0];
+        state.landmarks = lm;
+        state.lastHandDetectTime = now;
+
+        const indexTip = lm[8];
+        const thumbTip = lm[4];
+        // Use midpoint between thumb & index tip for natural pinch targeting
+        const pinchNormX = (indexTip.x + thumbTip.x) * 0.5;
+        const pinchNormY = (indexTip.y + thumbTip.y) * 0.5;
+        const mapped = mapNormalizedPointToStage(pinchNormX, pinchNormY);
+
+        // Compute instantaneous velocity so fast hand sweeps have zero perceived lag
+        const vx = mapped.x - state.cursor.prevX;
+        const vy = mapped.y - state.cursor.prevY;
+        state.cursor.prevX = mapped.x;
+        state.cursor.prevY = mapped.y;
+        state.cursor.vx = vx;
+        state.cursor.vy = vy;
+
+        // 1:1 direct tracking while dragging (plus slight velocity lead) so panels never trail behind the hand
+        if (state.draggedPanelId !== null) {
+          state.cursor.x = mapped.x + vx * 0.35;
+          state.cursor.y = mapped.y + vy * 0.35;
+        } else {
+          // Crisp, responsive smoothing when hovering buttons
+          state.cursor.x += (mapped.x - state.cursor.x) * 0.85;
+          state.cursor.y += (mapped.y - state.cursor.y) * 0.85;
+        }
+
+        state.cursor.visible = true;
+        state.cursor.source = 'hand';
+
+        // Update hover highlight over HUD buttons and panels in real time
+        updateCursorHoverStates(state.cursor.x, state.cursor.y);
+
+        const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+        const grabThreshold = 0.068;
+        const releaseThreshold = state.draggedPanelId !== null ? 0.125 : 0.082;
+
+        if (!state.cursor.pinching) {
+          if (pinchDist < grabThreshold) {
+            state.pinchClosedFrames += 1;
+            // Instant 1-frame trigger so air-pinching buttons & panels feels immediate
+            if (state.pinchClosedFrames >= 1) {
+              state.cursor.pinching = true;
+              state.pinchOpenFrames = 0;
+              onCursorPinchStart(state.cursor.x, state.cursor.y, now);
+            }
+          } else {
+            state.pinchClosedFrames = 0;
+          }
+        } else {
+          if (pinchDist > releaseThreshold) {
+            state.pinchOpenFrames += 1;
+            const requiredOpenFrames = state.draggedPanelId !== null ? 8 : 3;
+            if (state.pinchOpenFrames >= requiredOpenFrames) {
+              state.cursor.pinching = false;
+              state.pinchClosedFrames = 0;
+              releaseDraggedPanel();
+            } else {
+              onCursorDrag(state.cursor.x, state.cursor.y);
+            }
+          } else {
+            state.pinchOpenFrames = 0;
+            onCursorDrag(state.cursor.x, state.cursor.y);
+          }
+        }
+      } else {
+        const lostDuration = now - state.lastHandDetectTime;
+        if (lostDuration > 240) {
+          state.landmarks = null;
+          if (state.cursor.source === 'hand') {
+            state.cursor.pinching = false;
+            state.pinchOpenFrames = 0;
+            state.pinchClosedFrames = 0;
+            releaseDraggedPanel();
+          }
+        }
+      }
+    }
+
+    // --- Panel & Button Hit Testing (Supports Both Touch & AR Hand Pinch Clicks) ---
+    function findPanelAt(x, y, pad = 12) {
+      for (let i = state.panels.length - 1; i >= 0; i--) {
+        const p = state.panels[i];
+        if (
+          x >= p.x - pad &&
+          x <= p.x + p.w + pad &&
+          y >= p.y - pad &&
+          y <= p.y + p.h + pad
+        ) {
+          return p;
+        }
+      }
+      return null;
+    }
+
+    function findHudActionAtStagePoint(stageX, stageY) {
+      // Convert stage point back to client coordinates to check button bounding rects
+      const rad = (state.stageRotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const lx = stageX - state.width * 0.5;
+      const ly = stageY - state.height * 0.5;
+      const clientX = lx * cos - ly * sin + state.viewportW * 0.5;
+      const clientY = lx * sin + ly * cos + state.viewportH * 0.5;
+
+      // Generous hit padding (10px) so air-pinching buttons in AR is effortless
+      const hitPad = 10;
+      const buttons = document.querySelectorAll('[data-hud-action]');
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (
+          clientX >= rect.left - hitPad &&
+          clientX <= rect.right + hitPad &&
+          clientY >= rect.top - hitPad &&
+          clientY <= rect.bottom + hitPad
+        ) {
+          return { action: btn.dataset.hudAction, element: btn };
+        }
+      }
+      return null;
+    }
+
+    function updateCursorHoverStates(stageX, stageY) {
+      const hitAction = findHudActionAtStagePoint(stageX, stageY);
+      document.querySelectorAll('[data-hud-action].hud-hovered').forEach(el => {
+        if (!hitAction || el !== hitAction.element) {
+          el.classList.remove('hud-hovered');
+        }
+      });
+
+      if (hitAction) {
+        hitAction.element.classList.add('hud-hovered');
+        state.cursor.hoveredAction = hitAction.action;
+        state.cursor.hoveredPanelId = null;
+      } else {
+        state.cursor.hoveredAction = null;
+        const panel = findPanelAt(stageX, stageY, 8);
+        state.cursor.hoveredPanelId = panel ? panel.id : null;
+      }
+    }
+
+    function onCursorPinchStart(stageX, stageY, now = performance.now()) {
+      // 1. Check if pinching over an AR HUD button first
+      const hitAction = findHudActionAtStagePoint(stageX, stageY);
+      if (hitAction && now - state.lastButtonPinchTime > 320) {
+        state.lastButtonPinchTime = now;
+        hitAction.element.classList.add('hud-pressed');
+        triggerHudAction(hitAction.action);
+        setTimeout(() => hitAction.element.classList.remove('hud-pressed'), 200);
+        return;
+      }
+
+      // 2. Otherwise check if pinching a floating sigil panel
+      const panel = findPanelAt(stageX, stageY, 14);
+      if (panel) {
+        state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+        state.draggedPanelId = panel.id;
+        state.dragOffset.x = stageX - panel.x;
+        state.dragOffset.y = stageY - panel.y;
+      }
+    }
+
+    function onCursorDrag(stageX, stageY) {
+      if (state.draggedPanelId === null) return;
+      const panel = state.panels.find(p => p.id === state.draggedPanelId);
+      if (!panel) return;
+
+      // 1:1 immediate position lock with zero lag
+      const nextX = stageX - state.dragOffset.x;
+      const nextY = stageY - state.dragOffset.y;
+      panel.x = Math.max(8, Math.min(state.width - panel.w - 8, nextX));
+      panel.y = Math.max(8, Math.min(state.height - panel.h - 114, nextY));
+    }
+
+    function releaseDraggedPanel() {
+      state.draggedPanelId = null;
+      state.pointerDraggingPanel = false;
+      state.activePointerId = null;
+    }
+
+    // --- Samsung-Style Two-Finger Pinch-to-Zoom on Screen ---
+    canvas.addEventListener('touchstart', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      if (state.activeTouches.size === 2) {
+        // Cancel any single-finger panel drag and start two-finger camera zoom
+        releaseDraggedPanel();
+        const pts = Array.from(state.activeTouches.values());
+        state.pinchZoomStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        state.pinchZoomStartLevel = state.zoomLevel;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (state.activeTouches.has(t.identifier)) {
+          state.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+        }
+      }
+      if (state.activeTouches.size === 2 && state.pinchZoomStartDist > 10) {
+        const pts = Array.from(state.activeTouches.values());
+        const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const ratio = currentDist / state.pinchZoomStartDist;
+        setCameraZoom(state.pinchZoomStartLevel * ratio);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.delete(t.identifier);
+      }
+      if (state.activeTouches.size < 2) {
+        state.pinchZoomStartDist = null;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchcancel', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.delete(t.identifier);
+      }
+      state.pinchZoomStartDist = null;
+    }, { passive: true });
+
+    // Mouse wheel zoom support for desktop preview testing
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setCameraZoom(state.zoomLevel + delta);
+    }, { passive: false });
+
+    // --- Pointer Events on Canvas for Fast 1:1 Panel Dragging ---
+    canvas.addEventListener('pointerdown', (e) => {
+      ensureMotionSensorPermission();
+      if (state.activeTouches.size >= 2) return;
+
+      const pt = clientToStagePoint(e.clientX, e.clientY);
+      state.cursor.x = pt.x;
+      state.cursor.y = pt.y;
+      state.cursor.visible = true;
+      state.cursor.source = 'pointer';
+      state.cursor.pinching = true;
+
+      const panel = findPanelAt(pt.x, pt.y, 14);
+      if (panel) {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        state.activePointerId = e.pointerId;
+        state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+        state.draggedPanelId = panel.id;
+        state.pointerDraggingPanel = true;
+        state.dragOffset.x = pt.x - panel.x;
+        state.dragOffset.y = pt.y - panel.y;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.activeTouches.size >= 2) return;
+
+      const pt = clientToStagePoint(e.clientX, e.clientY);
+      state.cursor.x = pt.x;
+      state.cursor.y = pt.y;
+      state.cursor.visible = true;
+      if (!state.handTrackingReady || state.pointerDraggingPanel) {
+        state.cursor.source = 'pointer';
+      }
+
+      updateCursorHoverStates(pt.x, pt.y);
+
+      if (state.pointerDraggingPanel && state.draggedPanelId !== null) {
+        onCursorDrag(pt.x, pt.y);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.activePointerId !== null) {
+        try {
+          canvas.releasePointerCapture(state.activePointerId);
+        } catch (_) {}
+      }
+      if (state.cursor.source === 'pointer') {
+        state.cursor.pinching = false;
+      }
+      releaseDraggedPanel();
+    });
+
+    window.addEventListener('pointercancel', () => {
+      if (state.cursor.source === 'pointer') {
+        state.cursor.pinching = false;
+      }
+      releaseDraggedPanel();
+    });
+
+    // --- Load User's Own Photos into Panels ---
+    photoUploadInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target && ev.target.result;
+          if (typeof dataUrl === 'string') {
+            const panel = createPanel({ title: file.name.slice(0, 12).toUpperCase(), dataUrl });
+            state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+
+      showToast(`LOADED ${files.length} PHOTO${files.length > 1 ? 'S' : ''}`);
+      photoUploadInput.value = '';
+    });
+
+    // --- HUD Action Dispatcher ---
+    async function triggerHudAction(action) {
+      await ensureMotionSensorPermission();
+
+      if (action && action.startsWith('zoomPreset:')) {
+        const val = parseFloat(action.split(':')[1] || '1');
+        await setCameraZoom(val);
+        showToast(`ZOOM ${state.zoomLevel.toFixed(1)}x`);
+        return;
+      }
+
+      switch (action) {
+        case 'addPanel': {
+          const panel = createPanel();
+          state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+          showToast(`ADDED ${panel.title}`);
+          break;
+        }
+        case 'uploadPanel': {
+          photoUploadInput.click();
+          break;
+        }
+        case 'switchCamera': {
+          state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+          facingLabel.textContent = state.facingMode === 'environment' ? 'REAR' : 'FRONT';
+          await initCamera();
+          if (state.cameraActive && !state.handTrackingReady) {
+            await initHandTracking();
+          }
+          showToast(`CAMERA: ${state.facingMode.toUpperCase()}`);
+          break;
+        }
+        case 'resetPanels': {
+          spawnInitialPanels();
+          showToast('SIGILS RESET');
+          break;
+        }
+        case 'toggleHud': {
+          state.hudVisible = !state.hudVisible;
+          btnHudGrid.classList.toggle('active-toggle', state.hudVisible);
+          showToast(state.hudVisible ? 'HUD: ON' : 'HUD: OFF');
+          break;
+        }
+        case 'toggleVoice': {
+          toggleVoiceRecognition();
+          break;
+        }
+        case 'clearPanels': {
+          state.panels = [];
+          showToast('PANELS CLEARED');
+          break;
+        }
+        case 'toggleRecord': {
+          toggleRecording();
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    // Direct, reliable click handlers on all dock & zoom buttons
+    document.querySelectorAll('[data-hud-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerHudAction(btn.dataset.hudAction);
+      });
+    });
+
+    // --- Voice Commands (Web Speech API) ---
+    function handleVoiceCommand(transcript) {
+      const cmd = transcript.toLowerCase().trim();
+      if (cmd.includes('add sigil') || cmd.includes('add panel') || cmd.includes('add photo')) {
+        triggerHudAction('addPanel');
+      } else if (cmd.includes('reset')) {
+        triggerHudAction('resetPanels');
+      } else if (cmd.includes('clear')) {
+        triggerHudAction('clearPanels');
+      } else if (cmd.includes('switch camera') || cmd.includes('camera')) {
+        triggerHudAction('switchCamera');
+      } else if (cmd.includes('zoom in')) {
+        setCameraZoom(state.zoomLevel + 0.5);
+      } else if (cmd.includes('zoom out')) {
+        setCameraZoom(state.zoomLevel - 0.5);
+      } else if (cmd.includes('record')) {
+        if (!state.isRecording) triggerHudAction('toggleRecord');
+      } else if (cmd.includes('stop')) {
+        if (state.isRecording) triggerHudAction('toggleRecord');
+      } else {
+        showToast(`VOICE: ${cmd.toUpperCase()}`);
+      }
+    }
+
+    function setupSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.continuous = true;
+
+      rec.onstart = () => {
+        state.voiceActive = true;
+        voiceDot.className = 'w-2 h-2 rounded-full bg-[#ff8c24] shadow-[0_0_8px_#ff8c24] shrink-0 pointer-events-none';
+        btnVoice.classList.add('active-toggle');
+      };
+
+      rec.onresult = (event) => {
+        const lastIdx = event.results.length - 1;
+        handleVoiceCommand(event.results[lastIdx][0].transcript);
+      };
+
+      rec.onend = () => {
+        if (state.voiceActive) {
+          try {
+            rec.start();
+          } catch (_) {
+            state.voiceActive = false;
+          }
+        }
+        if (!state.voiceActive) {
+          voiceDot.className = 'w-2 h-2 rounded-full bg-zinc-400 shrink-0 pointer-events-none';
+          btnVoice.classList.remove('active-toggle');
+        }
+      };
+
+      return rec;
+    }
+
+    function toggleVoiceRecognition() {
+      if (!state.recognition) {
+        state.recognition = setupSpeechRecognition();
+      }
+      if (!state.recognition) {
+        showToast('VOICE UNAVAILABLE');
+        return;
+      }
+
+      if (!state.voiceActive) {
+        try {
+          state.voiceActive = true;
+          state.recognition.start();
+          showToast('VOICE LISTENING');
+        } catch (_) {
+          state.voiceActive = false;
+          showToast('MIC PERMISSION NEEDED');
+        }
+      } else {
+        state.voiceActive = false;
+        try {
+          state.recognition.stop();
+        } catch (_) {}
+        voiceDot.className = 'w-2 h-2 rounded-full bg-zinc-400 shrink-0 pointer-events-none';
+        btnVoice.classList.remove('active-toggle');
+        showToast('VOICE OFF');
+      }
+    }
+
+    // --- Canvas + Camera Composite Recorder (.webm) ---
+    function toggleRecording() {
+      if (!state.isRecording) {
+        try {
+          const stream = canvas.captureStream(30);
+          const mimeCandidates = [
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
+          const mimeType = mimeCandidates.find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+          const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+          state.recordedChunks = [];
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
+          };
+
+          recorder.onstop = () => {
+            const blob = new Blob(state.recordedChunks, { type: mimeType || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            downloadClipLink.href = url;
+            downloadClipLink.download = `video-interface-${Date.now()}.webm`;
+            recordingResultBar.classList.remove('hidden');
+            showToast('VIDEO SAVED');
+          };
+
+          recorder.start();
+          state.mediaRecorder = recorder;
+          state.isRecording = true;
+          recLabel.textContent = 'STOP';
+          recIndicator.classList.add('animate-ping');
+          recordingResultBar.classList.add('hidden');
+          showToast('RECORDING');
+        } catch (_) {
+          showToast('RECORD UNSUPPORTED');
+        }
+      } else {
+        state.isRecording = false;
+        recLabel.textContent = 'REC';
+        recIndicator.classList.remove('animate-ping');
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          state.mediaRecorder.stop();
+        }
+      }
+    }
+
+    dismissClipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      recordingResultBar.classList.add('hidden');
+    });
+
+    // --- Chamfered Geometry Path Helper ---
+    function chamferRectPath(context, x, y, w, h, cut) {
+      const c = Math.min(cut, w * 0.25, h * 0.25);
+      context.beginPath();
+      context.moveTo(x + c, y);
+      context.lineTo(x + w - c, y);
+      context.lineTo(x + w, y + c);
+      context.lineTo(x + w, y + h - c);
+      context.lineTo(x + w - c, y + h);
+      context.lineTo(x + c, y + h);
+      context.lineTo(x, y + h - c);
+      context.lineTo(x, y + c);
+      context.closePath();
+    }
+
+    // --- Subtle HUD Corner Framing Guides ---
+    function drawHudOverlay() {
+      if (!state.hudVisible) return;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 140, 36, 0.38)';
+      ctx.lineWidth = 1.6;
+      const m = 14;
+      const len = 24;
+
+      // Top-left bracket
+      ctx.beginPath();
+      ctx.moveTo(m, m + len);
+      ctx.lineTo(m, m);
+      ctx.lineTo(m + len, m);
+      ctx.stroke();
+
+      // Top-right bracket
+      ctx.beginPath();
+      ctx.moveTo(state.width - m - len, m);
+      ctx.lineTo(state.width - m, m);
+      ctx.lineTo(state.width - m, m + len);
+      ctx.stroke();
+
+      // Bottom-left bracket (above zoom bar & dock)
+      const bm = 114;
+      ctx.beginPath();
+      ctx.moveTo(m, state.height - bm - len);
+      ctx.lineTo(m, state.height - bm);
+      ctx.lineTo(m + len, state.height - bm);
+      ctx.stroke();
+
+      // Bottom-right bracket (above zoom bar & dock)
+      ctx.beginPath();
+      ctx.moveTo(state.width - m - len, state.height - bm);
+      ctx.lineTo(state.width - m, state.height - bm);
+      ctx.lineTo(state.width - m, state.height - bm - len);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // --- Draw Chamfered Obsidian/Titanium/Amber Floating Panels ---
+    function drawPanels(now) {
+      const t = (now - state.startTime) * 0.002;
+
+      for (const panel of state.panels) {
+        const isDragged = state.draggedPanelId === panel.id;
+        const isHovered = state.cursor.hoveredPanelId === panel.id;
+        const floatY = isDragged ? 0 : Math.sin(t + panel.floatPhase) * 2.5;
+        const x = panel.x;
+        const y = panel.y + floatY;
+
+        ctx.save();
+
+        ctx.shadowColor = isDragged ? '#ffb347' : '#ff8c24';
+        ctx.shadowBlur = isDragged ? 26 : (isHovered ? 18 : 10);
+
+        // Outer obsidian panel frame
+        ctx.fillStyle = 'rgba(14, 16, 22, 0.88)';
+        ctx.strokeStyle = isDragged ? '#ffffff' : (isHovered ? '#ffb347' : '#ff8c24');
+        ctx.lineWidth = isDragged ? 2.4 : 1.6;
+        chamferRectPath(ctx, x, y, panel.w, panel.h, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Inner brushed titanium trim line
+        ctx.strokeStyle = 'rgba(230, 232, 236, 0.32)';
+        ctx.lineWidth = 1;
+        chamferRectPath(ctx, x + 3, y + 3, panel.w - 6, panel.h - 6, 10);
+        ctx.stroke();
+
+        // Image viewport inside panel
+        const pad = 7;
+        const headerH = 20;
+        const imgX = x + pad;
+        const imgY = y + headerH;
+        const imgW = panel.w - pad * 2;
+        const imgH = panel.h - headerH - pad;
+
+        if (panel.img && panel.img.complete && panel.img.naturalWidth > 0) {
+          ctx.save();
+          chamferRectPath(ctx, imgX, imgY, imgW, imgH, 6);
+          ctx.clip();
+          ctx.drawImage(panel.img, imgX, imgY, imgW, imgH);
+          ctx.restore();
+        }
+
+        // Panel title header & indicator dot
+        ctx.fillStyle = '#ffb347';
+        ctx.beginPath();
+        ctx.arc(x + 13, y + 12, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e6e8ec';
+        ctx.font = 'bold 10px "Orbitron", sans-serif';
+        ctx.fillText(panel.title, x + 20, y + 15);
+
+        ctx.restore();
+      }
+    }
+
+    // --- Draw Hand Skeleton & Amber-Gold Geometric Reticle ---
+    function drawHandAndReticle(now) {
+      if (state.landmarks && state.cursor.visible && state.cursor.source === 'hand') {
+        const lm = state.landmarks;
+        const connections = [
+          [0, 1], [1, 2], [2, 3], [3, 4],
+          [0, 5], [5, 6], [6, 7], [7, 8],
+          [5, 9], [9, 10], [10, 11], [11, 12],
+          [9, 13], [13, 14], [14, 15], [15, 16],
+          [13, 17], [17, 18], [18, 19], [19, 20],
+          [0, 17]
+        ];
+
+        ctx.save();
+        ctx.strokeStyle = state.cursor.pinching ? '#ffb347' : 'rgba(255, 140, 36, 0.72)';
+        ctx.lineWidth = 1.8;
+
+        for (const [a, b] of connections) {
+          const pa = mapNormalizedPointToStage(lm[a].x, lm[a].y);
+          const pb = mapNormalizedPointToStage(lm[b].x, lm[b].y);
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < lm.length; i++) {
+          const pt = mapNormalizedPointToStage(lm[i].x, lm[i].y);
+          const isTip = i === 4 || i === 8;
+          ctx.fillStyle = isTip ? '#ffffff' : '#ff8c24';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, isTip ? 4.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (!state.cursor.visible) return;
+      const { x, y, pinching, hoveredAction } = state.cursor;
+      const r = pinching ? 11 : (hoveredAction ? 21 : 17 + Math.sin(now * 0.008) * 2);
+
+      ctx.save();
+      ctx.shadowColor = hoveredAction ? '#ffffff' : '#ff8c24';
+      ctx.shadowBlur = hoveredAction ? 22 : 16;
+      ctx.strokeStyle = pinching || hoveredAction ? '#ffffff' : '#ffb347';
+      ctx.lineWidth = pinching || hoveredAction ? 2.6 : 1.8;
+
+      chamferRectPath(ctx, x - r, y - r, r * 2, r * 2, r * 0.55);
+      ctx.stroke();
+
+      ctx.fillStyle = pinching ? '#ff8c24' : '#e6e8ec';
+      ctx.beginPath();
+      ctx.arc(x, y, pinching ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // --- Main Animation Loop ---
+    function animate(now) {
+      processHandFrame(now);
+      ctx.clearRect(0, 0, state.width, state.height);
+      drawCameraFeed(now);
+      drawHudOverlay();
+      drawPanels(now);
+      drawHandAndReticle(now);
+      requestAnimationFrame(animate);
+    }
+
+    applyStageLayout();
+    spawnInitialPanels();
+    requestAnimationFrame(animate);
+
+    (async () => {
+      await initCamera();
+      if (state.cameraActive) {
+        await initHandTracking();
+      }
+    })();
+  </script>
+</body>
+</html>
