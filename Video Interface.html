@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Video Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --vi-obsidian: #0b0c10;
+      --vi-charcoal: #14161c;
+      --vi-steel: #e6e8ec;
+      --vi-amber: #ff8c24;
+      --vi-gold: #ffb347;
+      --vi-amber-glow: rgba(255, 140, 36, 0.42);
+      --vi-gold-soft: rgba(255, 179, 71, 0.24);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--vi-obsidian);
+      color: var(--vi-steel);
+      font-family: 'Rajdhani', 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-tech {
+      font-family: 'Rajdhani', sans-serif;
+    }
+
+    .font-mono-hud {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Subtle dark vignette and micro circuit scanline texture */
+    .vi-vignette {
+      background:
+        radial-gradient(circle at 50% 50%, transparent 58%, rgba(5, 6, 9, 0.72) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 140, 36, 0.025) 0px,
+          rgba(255, 140, 36, 0.025) 1px,
+          transparent 1px,
+          transparent 5px
+        );
+      pointer-events: none;
+    }
+
+    /* Chamfered Obsidian & Brushed Titanium Armor Dock */
+    .armor-dock {
+      background: linear-gradient(155deg, rgba(20, 22, 28, 0.9), rgba(11, 12, 16, 0.94));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 140, 36, 0.55);
+      box-shadow:
+        0 0 26px -4px var(--vi-amber-glow),
+        inset 0 0 0 2px rgba(230, 232, 236, 0.14),
+        inset 0 0 18px -6px rgba(255, 179, 71, 0.28);
+      clip-path: polygon(
+        14px 0%,
+        calc(100% - 14px) 0%,
+        100% 14px,
+        100% calc(100% - 14px),
+        calc(100% - 14px) 100%,
+        14px 100%,
+        0% calc(100% - 14px),
+        0% 14px
+      );
+      position: relative;
+    }
+
+    /* Chamfered Armor Action Buttons */
+    .armor-btn {
+      background: linear-gradient(160deg, rgba(32, 35, 44, 0.92), rgba(13, 15, 20, 0.96));
+      border: 1px solid rgba(230, 232, 236, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(230, 232, 236, 0.22),
+        0 0 12px -4px rgba(255, 140, 36, 0.35);
+      color: var(--vi-steel);
+      clip-path: polygon(
+        9px 0%,
+        calc(100% - 9px) 0%,
+        100% 9px,
+        100% calc(100% - 9px),
+        calc(100% - 9px) 100%,
+        9px 100%,
+        0% calc(100% - 9px),
+        0% 9px
+      );
+      transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+
+    .armor-btn:hover,
+    .armor-btn.hud-hovered {
+      border-color: var(--vi-gold);
+      color: #ffffff;
+      background: linear-gradient(160deg, rgba(56, 36, 18, 0.92), rgba(20, 22, 28, 0.96));
+      box-shadow:
+        0 0 20px var(--vi-amber-glow),
+        inset 0 0 12px rgba(255, 179, 71, 0.32);
+      transform: scale(1.03);
+    }
+
+    .armor-btn:active,
+    .armor-btn.hud-pressed {
+      transform: scale(0.95);
+      border-color: #ffffff;
+      background: linear-gradient(160deg, rgba(255, 140, 36, 0.45), rgba(35, 22, 12, 0.95));
+    }
+
+    .armor-btn.active-toggle {
+      border-color: var(--vi-amber);
+      color: var(--vi-gold);
+      background: linear-gradient(160deg, rgba(72, 40, 14, 0.9), rgba(18, 20, 26, 0.96));
+      box-shadow:
+        0 0 18px var(--vi-amber-glow),
+        inset 0 0 10px rgba(255, 140, 36, 0.35);
+    }
+
+    /* Orientation-aware control dock placement: bottom bar in portrait, vertical side rail in landscape */
+    #controlDockWrapper {
+      position: fixed;
+      z-index: 20;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+
+    #controlDock {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      max-width: 780px;
+      padding: 8px 12px;
+      overflow-x: auto;
+      pointer-events: auto;
+    }
+
+    @media (orientation: landscape) and (max-height: 620px) {
+      #controlDockWrapper {
+        top: 0;
+        bottom: 0;
+        left: auto;
+        right: 0;
+        width: auto;
+        padding: 10px calc(10px + env(safe-area-inset-right, 0px)) 10px 8px;
+        align-items: center;
+      }
+
+      #controlDock {
+        flex-direction: column;
+        width: auto;
+        max-width: none;
+        max-height: 94vh;
+        padding: 12px 8px;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      #controlDock .armor-btn {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Viewport Video Interface Container -->
+  <div id="app" class="relative w-screen h-screen overflow-hidden bg-[#0b0c10] select-none">
+
+    <!-- Hidden source video element for live camera stream -->
+    <video id="sourceVideo" playsinline autoplay muted class="hidden"></video>
+
+    <!-- Hidden file input so user can load personal photos onto floating plates -->
+    <input id="photoUploadInput" type="file" accept="image/*" multiple class="hidden" />
+
+    <!-- Main Composited Canvas: Live/Simulated Camera + Circuit HUD + Floating Cards + Hand Skeleton + Reticle -->
+    <canvas id="hudCanvas" class="block w-full h-full"></canvas>
+
+    <!-- Subtle Vignette & Circuit Scanlines -->
+    <div class="vi-vignette fixed inset-0 z-10"></div>
+
+    <!-- Minimal Transient Feedback Pill (only shows briefly when an action triggers) -->
+    <div id="hudToast" class="fixed top-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div class="armor-dock px-4 py-1.5 text-xs font-hud tracking-widest text-[#ffb347] whitespace-nowrap">
+        READY
+      </div>
+    </div>
+
+    <!-- Orientation-Responsive Control Dock (Bottom Bar in Portrait, Side Rail in Landscape) -->
+    <div id="controlDockWrapper">
+      <nav id="controlDock" class="armor-dock no-scrollbar" aria-label="Video Interface Controls">
+        <!-- Add / Load Photo Card -->
+        <button
+          id="btnAddPhoto"
+          data-hud-action="addPhoto"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Spawn Holographic Picture Card"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span>ADD</span>
+        </button>
+
+        <!-- Load Device Image File -->
+        <button
+          id="btnUploadPhoto"
+          data-hud-action="uploadPhoto"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Load Photo From Device"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ffb347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>LOAD</span>
+        </button>
+
+        <!-- Switch Front / Rear Camera -->
+        <button
+          id="btnSwitchCam"
+          data-hud-action="switchCamera"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Switch Front / Rear Camera"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span id="facingLabel">CAM</span>
+        </button>
+
+        <!-- Flip Camera Horizontally (Mirror) -->
+        <button
+          id="btnFlipH"
+          data-hud-action="flipHorizontal"
+          class="armor-btn active-toggle shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Flip Camera Horizontally"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ffb347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3" />
+            <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" />
+            <path d="M12 20v2M12 14v2M12 8v2M12 2v2" />
+          </svg>
+          <span>FLIP-H</span>
+        </button>
+
+        <!-- Flip Camera Vertically -->
+        <button
+          id="btnFlipV"
+          data-hud-action="flipVertical"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Flip Camera Vertically"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ffb347] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M3 8V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3" />
+            <path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" />
+            <path d="M20 12h2M14 12h2M8 12h2M2 12h2" />
+          </svg>
+          <span>FLIP-V</span>
+        </button>
+
+        <!-- Voice Control Toggle -->
+        <button
+          id="btnVoice"
+          data-hud-action="toggleVoice"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Toggle Voice Commands"
+        >
+          <span id="voiceDot" class="w-2 h-2 rounded-full bg-zinc-400 shrink-0"></span>
+          <span>VOICE</span>
+        </button>
+
+        <!-- Clear Screen -->
+        <button
+          id="btnClear"
+          data-hud-action="clearCards"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Clear Floating Pictures"
+        >
+          <span>CLEAR</span>
+        </button>
+
+        <!-- Record Session -->
+        <button
+          id="btnRecord"
+          data-hud-action="toggleRecord"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Record Video Interface Clip"
+        >
+          <span id="recIndicator" class="w-2.5 h-2.5 rounded-full bg-[#ff8c24] shrink-0"></span>
+          <span id="recLabel">REC</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Compact Download Bar When Recording Finishes -->
+    <div id="recordingResultBar" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-30 armor-dock px-4 py-2 flex items-center gap-3 max-w-[92vw]">
+      <span class="text-xs font-hud text-[#ffb347]">CLIP READY</span>
+      <a id="downloadClipLink" download="video-interface.webm" class="armor-btn px-3 py-1 text-xs font-hud text-white">
+        SAVE
+      </a>
+      <button id="dismissClipBtn" class="text-xs font-mono-hud text-zinc-300 hover:text-white px-2 py-1 cursor-pointer">
+        X
+      </button>
+    </div>
+  </div>
+
+  <script type="module">
+    /**
+     * =========================================================================
+     * VIDEO INTERFACE — CORE ARCHITECTURE
+     * =========================================================================
+     * 1. Clean Obstructed-Free Viewport:
+     *    - Zero top telemetry bars or header banners; full screen camera canvas
+     *      with a chamfered obsidian/titanium/amber-gold control dock that rotates
+     *      automatically between portrait (bottom bar) and landscape (side rail).
+     *
+     * 2. Orientation-Aware Camera & Flipping:
+     *    - Monitors screen.orientation, orientationchange, deviceorientation, and
+     *      window resize to adapt camera aspect constraints and UI layout.
+     *    - Explicit Horizontal (flipH) and Vertical (flipV) flip toggles + Front/Rear
+     *      camera switching. Hand landmark coordinates mirror/flip in lockstep with
+     *      the active camera transform so gesture pointing always aligns visually.
+     *
+     * 3. Sticky / Fast-Drag Picture Grabbing (Zero Drop on Rapid Motion):
+     *    - Once pinched/grabbed, a card enters a locked grab state with release
+     *      hysteresis: it requires 8 consecutive open-hand frames (and wider pinch
+     *      threshold) before releasing, plus brief hand-loss grace frames (220ms) so
+     *      rapid hand sweeps or motion blur never drop the picture mid-drag.
+     *    - Pointer/touch drag tracks directly with pointer capture and zero drop.
+     * =========================================================================
+     */
+
+    const canvas = document.getElementById('hudCanvas');
+    const ctx = canvas.getContext('2d');
+    const sourceVideo = document.getElementById('sourceVideo');
+    const photoUploadInput = document.getElementById('photoUploadInput');
+
+    const facingLabel = document.getElementById('facingLabel');
+    const btnFlipH = document.getElementById('btnFlipH');
+    const btnFlipV = document.getElementById('btnFlipV');
+    const btnVoice = document.getElementById('btnVoice');
+    const voiceDot = document.getElementById('voiceDot');
+    const hudToast = document.getElementById('hudToast');
+    const recLabel = document.getElementById('recLabel');
+    const recIndicator = document.getElementById('recIndicator');
+    const recordingResultBar = document.getElementById('recordingResultBar');
+    const downloadClipLink = document.getElementById('downloadClipLink');
+    const dismissClipBtn = document.getElementById('dismissClipBtn');
+
+    // Obsidian + Titanium + Molten Amber Palette
+    const PALETTE = {
+      obsidian: '#0b0c10',
+      charcoal: '#14161c',
+      steel: '#e6e8ec',
+      amber: '#ff8c24',
+      gold: '#ffb347',
+      grid: 'rgba(255, 140, 36, 0.11)'
+    };
+
+    const state = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      isLandscape: window.innerWidth > window.innerHeight,
+      screenAngle: 0,
+      cameraActive: false,
+      facingMode: 'user', // 'user' | 'environment'
+      flipH: true,        // Horizontal mirror
+      flipV: false,       // Vertical flip
+      cards: [],
+      nextCardId: 1,
+      cursor: {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.45,
+        visible: false,
+        pinching: false,
+        source: 'pointer', // 'hand' | 'pointer'
+        hoveredAction: null,
+        hoveredCardId: null
+      },
+      // Sticky grab state & hysteresis counters
+      draggedCardId: null,
+      dragOffset: { x: 0, y: 0 },
+      pointerDraggingCard: false,
+      activePointerId: null,
+      pinchOpenFrames: 0,
+      pinchClosedFrames: 0,
+      landmarks: null,
+      handTrackingReady: false,
+      lastHandDetectTime: 0,
+      voiceActive: false,
+      recognition: null,
+      isRecording: false,
+      mediaRecorder: null,
+      recordedChunks: [],
+      startTime: performance.now(),
+      toastTimer: null
+    };
+
+    function showToast(message) {
+      hudToast.querySelector('div').textContent = message;
+      hudToast.classList.remove('opacity-0');
+      hudToast.classList.add('opacity-100');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        hudToast.classList.remove('opacity-100');
+        hudToast.classList.add('opacity-0');
+      }, 1700);
+    }
+
+    // --- Orientation & Viewport Adaptation ---
+    function getSafeMargins() {
+      const landscapeRail = state.isLandscape && state.height <= 620;
+      return {
+        left: 12,
+        top: 12,
+        right: landscapeRail ? 96 : 12,
+        bottom: landscapeRail ? 12 : 76
+      };
+    }
+
+    function updateOrientationState() {
+      const prevLandscape = state.isLandscape;
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      state.isLandscape = state.width > state.height;
+
+      const angle =
+        (screen.orientation && typeof screen.orientation.angle === 'number')
+          ? screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+      state.screenAngle = angle;
+
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      // Keep floating cards inside safe area when phone rotates
+      const safe = getSafeMargins();
+      for (const card of state.cards) {
+        const maxX = Math.max(safe.left, state.width - card.w - safe.right);
+        const maxY = Math.max(safe.top, state.height - card.h - safe.bottom);
+        card.x = Math.max(safe.left, Math.min(maxX, card.x));
+        card.y = Math.max(safe.top, Math.min(maxY, card.y));
+      }
+
+      if (prevLandscape !== state.isLandscape && state.cameraActive) {
+        restartCameraForOrientation();
+      }
+    }
+
+    // --- Geometric Armor / Circuit Artwork Generator for Picture Plates ---
+    function createArmorArtworkDataUrl(variantIndex) {
+      const off = document.createElement('canvas');
+      off.width = 360;
+      off.height = 240;
+      const octx = off.getContext('2d');
+
+      const grad = octx.createLinearGradient(0, 0, 360, 240);
+      grad.addColorStop(0, '#0b0c10');
+      grad.addColorStop(0.5, '#171922');
+      grad.addColorStop(1, '#0d0e13');
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, 360, 240);
+
+      // Circuit trace lines
+      octx.strokeStyle = 'rgba(255, 140, 36, 0.24)';
+      octx.lineWidth = 1.2;
+      for (let i = 0; i < 7; i++) {
+        const y = 26 + i * 32;
+        octx.beginPath();
+        octx.moveTo(16, y);
+        octx.lineTo(110 + (i % 3) * 20, y);
+        octx.lineTo(130 + (i % 3) * 20, y + 14);
+        octx.lineTo(344, y + 14);
+        octx.stroke();
+      }
+
+      // Emblem geometry inspired by metallic rune/circuit sigils
+      octx.save();
+      octx.translate(180, 120);
+      octx.shadowColor = '#ff8c24';
+      octx.shadowBlur = 14;
+
+      octx.strokeStyle = '#e6e8ec';
+      octx.lineWidth = 2.5;
+      octx.beginPath();
+      octx.arc(0, 0, 66, -0.75, 0.75);
+      octx.stroke();
+      octx.beginPath();
+      octx.arc(0, 0, 66, Math.PI - 0.75, Math.PI + 0.75);
+      octx.stroke();
+
+      octx.strokeStyle = variantIndex % 2 === 0 ? '#ff8c24' : '#ffb347';
+      octx.lineWidth = 2.2;
+      octx.beginPath();
+      octx.moveTo(0, -56);
+      octx.lineTo(48, 36);
+      octx.lineTo(-48, 36);
+      octx.closePath();
+      octx.stroke();
+
+      octx.beginPath();
+      octx.moveTo(-36, -34);
+      octx.lineTo(36, -34);
+      octx.lineTo(0, 48);
+      octx.closePath();
+      octx.stroke();
+      octx.restore();
+
+      return off.toDataURL('image/png');
+    }
+
+    // --- Create Floating Picture Card ---
+    function createPictureCard(options = {}) {
+      const id = state.nextCardId++;
+      const shortSide = Math.min(state.width, state.height);
+      const w = options.w || Math.round(Math.max(142, Math.min(210, shortSide * 0.42)));
+      const h = options.h || Math.round(w * 0.74);
+      const safe = getSafeMargins();
+
+      const maxX = Math.max(safe.left + 8, state.width - w - safe.right);
+      const maxY = Math.max(safe.top + 8, state.height - h - safe.bottom);
+
+      const defaultX = safe.left + ((id * 59) % Math.max(32, maxX - safe.left));
+      const defaultY = safe.top + ((id * 47) % Math.max(32, maxY - safe.top));
+
+      const img = new Image();
+      img.src = options.dataUrl || createArmorArtworkDataUrl(id);
+
+      const card = {
+        id,
+        title: options.title || `PLATE-0${id}`,
+        x: typeof options.x === 'number' ? options.x : defaultX,
+        y: typeof options.y === 'number' ? options.y : defaultY,
+        w,
+        h,
+        img,
+        floatPhase: Math.random() * Math.PI * 2
+      };
+
+      state.cards.push(card);
+      return card;
+    }
+
+    function spawnInitialCards() {
+      state.cards = [];
+      state.nextCardId = 1;
+      const safe = getSafeMargins();
+      const shortSide = Math.min(state.width, state.height);
+      const w = Math.round(Math.max(140, Math.min(196, shortSide * 0.4)));
+      const h = Math.round(w * 0.74);
+
+      createPictureCard({
+        title: 'SIGIL-01',
+        x: safe.left + 10,
+        y: safe.top + 14,
+        w,
+        h
+      });
+      createPictureCard({
+        title: 'SIGIL-02',
+        x: Math.max(safe.left + 10, state.width - w - safe.right - 10),
+        y: safe.top + 14,
+        w,
+        h
+      });
+    }
+
+    // --- Live Camera Setup & Orientation Adaptation ---
+    let activeStream = null;
+    let cameraRestartTimer = null;
+
+    async function initCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false;
+        return;
+      }
+
+      try {
+        const idealW = state.isLandscape ? 1280 : 720;
+        const idealH = state.isLandscape ? 720 : 1280;
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: idealW },
+            height: { ideal: idealH }
+          }
+        });
+
+        activeStream = stream;
+        sourceVideo.srcObject = stream;
+        await sourceVideo.play();
+        state.cameraActive = true;
+      } catch (err) {
+        console.warn('Camera fallback active:', err);
+        state.cameraActive = false;
+      }
+    }
+
+    function restartCameraForOrientation() {
+      clearTimeout(cameraRestartTimer);
+      cameraRestartTimer = setTimeout(() => {
+        initCamera();
+      }, 260);
+    }
+
+    // --- Render Camera Feed (with Horizontal & Vertical Flip Transforms) ---
+    function drawCameraFeed(now) {
+      if (state.cameraActive && sourceVideo.readyState >= 2) {
+        const vw = sourceVideo.videoWidth || (state.isLandscape ? 1280 : 720);
+        const vh = sourceVideo.videoHeight || (state.isLandscape ? 720 : 1280);
+        const scale = Math.max(state.width / vw, state.height / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        const dx = (state.width - drawW) * 0.5;
+        const dy = (state.height - drawH) * 0.5;
+
+        ctx.save();
+        ctx.translate(
+          state.flipH ? state.width : 0,
+          state.flipV ? state.height : 0
+        );
+        ctx.scale(
+          state.flipH ? -1 : 1,
+          state.flipV ? -1 : 1
+        );
+        ctx.drawImage(sourceVideo, dx, dy, drawW, drawH);
+        ctx.restore();
+      } else {
+        // Dark obsidian & molten amber simulated optical feed
+        const t = (now - state.startTime) * 0.001;
+        const bgGrad = ctx.createLinearGradient(0, 0, state.width, state.height);
+        bgGrad.addColorStop(0, '#090a0e');
+        bgGrad.addColorStop(0.5, '#13161e');
+        bgGrad.addColorStop(1, '#0b0c10');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, state.width, state.height);
+
+        const cx = state.width * 0.5 + Math.cos(t * 0.55) * (state.width * 0.06);
+        const cy = state.height * 0.46 + Math.sin(t * 0.7) * (state.height * 0.05);
+
+        for (let r = 1; r <= 3; r++) {
+          const radius = Math.min(state.width, state.height) * (0.13 * r) + Math.sin(t * 1.8 + r) * 6;
+          ctx.strokeStyle = r % 2 === 0 ? 'rgba(255, 140, 36, 0.24)' : 'rgba(230, 232, 236, 0.14)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // --- MediaPipe HandLandmarker with Sticky / Zero-Drop Pinch Hysteresis ---
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+
+    async function initHandTracking() {
+      if (!state.cameraActive) return;
+
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+        const { HandLandmarker, FilesetResolver } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.45,
+          minHandPresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45
+        });
+
+        state.handTrackingReady = true;
+      } catch (err) {
+        console.warn('Hand tracking unavailable, touch/mouse active:', err);
+        state.handTrackingReady = false;
+      }
+    }
+
+    function mapNormalizedPointToScreen(normX, normY) {
+      const sx = (state.flipH ? (1 - normX) : normX) * state.width;
+      const sy = (state.flipV ? (1 - normY) : normY) * state.height;
+      return { x: sx, y: sy };
+    }
+
+    function processHandFrame(now) {
+      if (!state.handTrackingReady || !handLandmarker || !state.cameraActive) return;
+      if (sourceVideo.readyState < 2) return;
+      if (sourceVideo.currentTime === lastVideoTime) return;
+
+      lastVideoTime = sourceVideo.currentTime;
+      const results = handLandmarker.detectForVideo(sourceVideo, now);
+
+      if (results.landmarks && results.landmarks.length > 0) {
+        const lm = results.landmarks[0];
+        state.landmarks = lm;
+        state.lastHandDetectTime = now;
+
+        const indexTip = lm[8];
+        const thumbTip = lm[4];
+        const mapped = mapNormalizedPointToScreen(indexTip.x, indexTip.y);
+
+        // Velocity-adaptive smoothing: tracks fast hand sweeps immediately without lag
+        const moveDist = Math.hypot(mapped.x - state.cursor.x, mapped.y - state.cursor.y);
+        const smooth = moveDist > 45 ? 0.88 : 0.55;
+        state.cursor.x += (mapped.x - state.cursor.x) * smooth;
+        state.cursor.y += (mapped.y - state.cursor.y) * smooth;
+        state.cursor.visible = true;
+        state.cursor.source = 'hand';
+
+        // Normalized pinch distance with strong hysteresis so rapid motion never drops a grabbed card
+        const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+        const grabThreshold = 0.062;
+        const releaseThreshold = state.draggedCardId !== null ? 0.115 : 0.075;
+
+        if (!state.cursor.pinching) {
+          if (pinchDist < grabThreshold) {
+            state.pinchClosedFrames += 1;
+            if (state.pinchClosedFrames >= 2) {
+              state.cursor.pinching = true;
+              state.pinchOpenFrames = 0;
+              onCursorPinchStart(state.cursor.x, state.cursor.y);
+            }
+          } else {
+            state.pinchClosedFrames = 0;
+          }
+        } else {
+          if (pinchDist > releaseThreshold) {
+            state.pinchOpenFrames += 1;
+            // Require 8 consecutive clearly-open frames before releasing a grabbed card
+            const requiredOpenFrames = state.draggedCardId !== null ? 8 : 3;
+            if (state.pinchOpenFrames >= requiredOpenFrames) {
+              state.cursor.pinching = false;
+              state.pinchClosedFrames = 0;
+              onCursorPinchEnd();
+            } else {
+              onCursorDrag(state.cursor.x, state.cursor.y);
+            }
+          } else {
+            state.pinchOpenFrames = 0;
+            onCursorDrag(state.cursor.x, state.cursor.y);
+          }
+        }
+      } else {
+        // Grace period (240ms) during ultra-fast hand blur so active grab stays locked
+        const lostDuration = now - state.lastHandDetectTime;
+        if (lostDuration > 240) {
+          state.landmarks = null;
+          if (state.cursor.source === 'hand') {
+            state.cursor.pinching = false;
+            state.pinchOpenFrames = 0;
+            state.pinchClosedFrames = 0;
+            releaseDraggedCard();
+          }
+        }
+      }
+    }
+
+    // --- Card & Button Hit Testing ---
+    function findCardAt(x, y, pad = 10) {
+      for (let i = state.cards.length - 1; i >= 0; i--) {
+        const c = state.cards[i];
+        if (
+          x >= c.x - pad &&
+          x <= c.x + c.w + pad &&
+          y >= c.y - pad &&
+          y <= c.y + c.h + pad
+        ) {
+          return c;
+        }
+      }
+      return null;
+    }
+
+    function findHudActionAt(x, y) {
+      const buttons = document.querySelectorAll('[data-hud-action]');
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return { action: btn.dataset.hudAction, element: btn };
+        }
+      }
+      return null;
+    }
+
+    function updateCursorHoverStates(x, y) {
+      const hitAction = findHudActionAt(x, y);
+      document.querySelectorAll('[data-hud-action].hud-hovered').forEach(el => {
+        if (!hitAction || el !== hitAction.element) {
+          el.classList.remove('hud-hovered');
+        }
+      });
+
+      if (hitAction) {
+        hitAction.element.classList.add('hud-hovered');
+        state.cursor.hoveredAction = hitAction.action;
+        state.cursor.hoveredCardId = null;
+      } else {
+        state.cursor.hoveredAction = null;
+        const card = findCardAt(x, y, 6);
+        state.cursor.hoveredCardId = card ? card.id : null;
+      }
+    }
+
+    function onCursorPinchStart(x, y) {
+      const hitAction = findHudActionAt(x, y);
+      if (hitAction) {
+        hitAction.element.classList.add('hud-pressed');
+        triggerHudAction(hitAction.action);
+        setTimeout(() => hitAction.element.classList.remove('hud-pressed'), 180);
+        return;
+      }
+
+      const card = findCardAt(x, y, 12);
+      if (card) {
+        state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+        state.draggedCardId = card.id;
+        state.dragOffset.x = x - card.x;
+        state.dragOffset.y = y - card.y;
+      }
+    }
+
+    function onCursorDrag(x, y) {
+      if (state.draggedCardId === null) return;
+      const card = state.cards.find(c => c.id === state.draggedCardId);
+      if (!card) return;
+
+      const safe = getSafeMargins();
+      const nextX = x - state.dragOffset.x;
+      const nextY = y - state.dragOffset.y;
+      card.x = Math.max(safe.left, Math.min(state.width - card.w - safe.right, nextX));
+      card.y = Math.max(safe.top, Math.min(state.height - card.h - safe.bottom, nextY));
+    }
+
+    function onCursorPinchEnd() {
+      releaseDraggedCard();
+    }
+
+    function releaseDraggedCard() {
+      state.draggedCardId = null;
+      state.pointerDraggingCard = false;
+      state.activePointerId = null;
+    }
+
+    // --- Pointer Events with Pointer Capture (Zero Drop on Rapid Touch/Mouse Swipes) ---
+    canvas.addEventListener('pointerdown', (e) => {
+      const x = e.clientX;
+      const y = e.clientY;
+      state.cursor.x = x;
+      state.cursor.y = y;
+      state.cursor.visible = true;
+      state.cursor.source = 'pointer';
+      state.cursor.pinching = true;
+
+      const card = findCardAt(x, y, 12);
+      if (card) {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        state.activePointerId = e.pointerId;
+        state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+        state.draggedCardId = card.id;
+        state.pointerDraggingCard = true;
+        state.dragOffset.x = x - card.x;
+        state.dragOffset.y = y - card.y;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const x = e.clientX;
+      const y = e.clientY;
+      state.cursor.x = x;
+      state.cursor.y = y;
+      state.cursor.visible = true;
+      if (!state.handTrackingReady || state.pointerDraggingCard) {
+        state.cursor.source = 'pointer';
+      }
+
+      updateCursorHoverStates(x, y);
+
+      if (state.pointerDraggingCard && state.draggedCardId !== null) {
+        onCursorDrag(x, y);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (state.activePointerId !== null) {
+        try {
+          canvas.releasePointerCapture(state.activePointerId);
+        } catch (_) {}
+      }
+      if (state.cursor.source === 'pointer') {
+        state.cursor.pinching = false;
+      }
+      releaseDraggedCard();
+    });
+
+    window.addEventListener('pointercancel', () => {
+      if (state.cursor.source === 'pointer') {
+        state.cursor.pinching = false;
+      }
+      releaseDraggedCard();
+    });
+
+    // --- Load User's Own Photos into Floating Plates ---
+    photoUploadInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target && ev.target.result;
+          if (typeof dataUrl === 'string') {
+            const card = createPictureCard({
+              title: file.name.slice(0, 14).toUpperCase(),
+              dataUrl
+            });
+            state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+
+      showToast(`LOADED ${files.length} PHOTO${files.length > 1 ? 'S' : ''}`);
+      photoUploadInput.value = '';
+    });
+
+    // --- HUD Action Dispatcher ---
+    async function triggerHudAction(action) {
+      switch (action) {
+        case 'addPhoto': {
+          const card = createPictureCard();
+          state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+          showToast(`ADDED ${card.title}`);
+          break;
+        }
+        case 'uploadPhoto': {
+          photoUploadInput.click();
+          break;
+        }
+        case 'switchCamera': {
+          state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+          // Auto-mirror front camera by default, un-mirror rear camera by default
+          state.flipH = state.facingMode === 'user';
+          btnFlipH.classList.toggle('active-toggle', state.flipH);
+          facingLabel.textContent = state.facingMode === 'user' ? 'FRONT' : 'REAR';
+          await initCamera();
+          if (state.cameraActive && !state.handTrackingReady) {
+            await initHandTracking();
+          }
+          showToast(`CAMERA: ${state.facingMode.toUpperCase()}`);
+          break;
+        }
+        case 'flipHorizontal': {
+          state.flipH = !state.flipH;
+          btnFlipH.classList.toggle('active-toggle', state.flipH);
+          showToast(state.flipH ? 'FLIP-H: ON' : 'FLIP-H: OFF');
+          break;
+        }
+        case 'flipVertical': {
+          state.flipV = !state.flipV;
+          btnFlipV.classList.toggle('active-toggle', state.flipV);
+          showToast(state.flipV ? 'FLIP-V: ON' : 'FLIP-V: OFF');
+          break;
+        }
+        case 'toggleVoice': {
+          toggleVoiceRecognition();
+          break;
+        }
+        case 'clearCards': {
+          state.cards = [];
+          showToast('SCREEN CLEARED');
+          break;
+        }
+        case 'toggleRecord': {
+          toggleRecording();
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    document.querySelectorAll('[data-hud-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerHudAction(btn.dataset.hudAction);
+      });
+    });
+
+    // --- Voice Commands (Web Speech API) ---
+    function handleVoiceCommand(transcript) {
+      const cmd = transcript.toLowerCase().trim();
+      if (cmd.includes('add photo') || cmd.includes('add picture') || cmd.includes('spawn')) {
+        triggerHudAction('addPhoto');
+      } else if (cmd.includes('clear')) {
+        triggerHudAction('clearCards');
+      } else if (cmd.includes('flip camera') || cmd.includes('switch camera')) {
+        triggerHudAction('switchCamera');
+      } else if (cmd.includes('mirror') || cmd.includes('horizontal')) {
+        triggerHudAction('flipHorizontal');
+      } else if (cmd.includes('vertical')) {
+        triggerHudAction('flipVertical');
+      } else if (cmd.includes('record')) {
+        if (!state.isRecording) triggerHudAction('toggleRecord');
+      } else if (cmd.includes('stop')) {
+        if (state.isRecording) triggerHudAction('toggleRecord');
+      } else {
+        showToast(`VOICE: ${cmd.toUpperCase()}`);
+      }
+    }
+
+    function setupSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.continuous = true;
+
+      rec.onstart = () => {
+        state.voiceActive = true;
+        voiceDot.className = 'w-2 h-2 rounded-full bg-[#ff8c24] shadow-[0_0_8px_#ff8c24] shrink-0';
+        btnVoice.classList.add('active-toggle');
+      };
+
+      rec.onresult = (event) => {
+        const lastIdx = event.results.length - 1;
+        handleVoiceCommand(event.results[lastIdx][0].transcript);
+      };
+
+      rec.onend = () => {
+        if (state.voiceActive) {
+          try {
+            rec.start();
+          } catch (_) {
+            state.voiceActive = false;
+          }
+        }
+        if (!state.voiceActive) {
+          voiceDot.className = 'w-2 h-2 rounded-full bg-zinc-400 shrink-0';
+          btnVoice.classList.remove('active-toggle');
+        }
+      };
+
+      return rec;
+    }
+
+    function toggleVoiceRecognition() {
+      if (!state.recognition) {
+        state.recognition = setupSpeechRecognition();
+      }
+      if (!state.recognition) {
+        showToast('VOICE UNAVAILABLE');
+        return;
+      }
+
+      if (!state.voiceActive) {
+        try {
+          state.voiceActive = true;
+          state.recognition.start();
+          showToast('VOICE LISTENING');
+        } catch (_) {
+          state.voiceActive = false;
+          showToast('MIC PERMISSION NEEDED');
+        }
+      } else {
+        state.voiceActive = false;
+        try {
+          state.recognition.stop();
+        } catch (_) {}
+        voiceDot.className = 'w-2 h-2 rounded-full bg-zinc-400 shrink-0';
+        btnVoice.classList.remove('active-toggle');
+        showToast('VOICE OFF');
+      }
+    }
+
+    // --- Canvas + Camera Composite Recorder (.webm) ---
+    function toggleRecording() {
+      if (!state.isRecording) {
+        try {
+          const stream = canvas.captureStream(30);
+          const mimeCandidates = [
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
+          const mimeType = mimeCandidates.find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+          const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+          state.recordedChunks = [];
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
+          };
+
+          recorder.onstop = () => {
+            const blob = new Blob(state.recordedChunks, { type: mimeType || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            downloadClipLink.href = url;
+            downloadClipLink.download = `video-interface-${Date.now()}.webm`;
+            recordingResultBar.classList.remove('hidden');
+            showToast('VIDEO SAVED');
+          };
+
+          recorder.start();
+          state.mediaRecorder = recorder;
+          state.isRecording = true;
+          recLabel.textContent = 'STOP';
+          recIndicator.classList.add('animate-ping');
+          recordingResultBar.classList.add('hidden');
+          showToast('RECORDING');
+        } catch (_) {
+          showToast('RECORD UNSUPPORTED');
+        }
+      } else {
+        state.isRecording = false;
+        recLabel.textContent = 'REC';
+        recIndicator.classList.remove('animate-ping');
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          state.mediaRecorder.stop();
+        }
+      }
+    }
+
+    dismissClipBtn.addEventListener('click', () => {
+      recordingResultBar.classList.add('hidden');
+    });
+
+    // --- Chamfered Geometry Path Helper ---
+    function chamferRectPath(context, x, y, w, h, cut) {
+      const c = Math.min(cut, w * 0.25, h * 0.25);
+      context.beginPath();
+      context.moveTo(x + c, y);
+      context.lineTo(x + w - c, y);
+      context.lineTo(x + w, y + c);
+      context.lineTo(x + w, y + h - c);
+      context.lineTo(x + w - c, y + h);
+      context.lineTo(x + c, y + h);
+      context.lineTo(x, y + h - c);
+      context.lineTo(x, y + c);
+      context.closePath();
+    }
+
+    // --- Draw Chamfered Obsidian/Titanium/Amber Floating Picture Cards ---
+    function drawPictureCards(now) {
+      const t = (now - state.startTime) * 0.002;
+
+      for (const card of state.cards) {
+        const isDragged = state.draggedCardId === card.id;
+        const isHovered = state.cursor.hoveredCardId === card.id;
+        const floatY = isDragged ? 0 : Math.sin(t + card.floatPhase) * 2.5;
+        const x = card.x;
+        const y = card.y + floatY;
+
+        ctx.save();
+
+        // Warm amber-gold neon edge glow
+        ctx.shadowColor = isDragged ? '#ffb347' : '#ff8c24';
+        ctx.shadowBlur = isDragged ? 26 : (isHovered ? 18 : 10);
+
+        // Outer obsidian armor plate
+        ctx.fillStyle = 'rgba(14, 16, 22, 0.88)';
+        ctx.strokeStyle = isDragged ? '#ffffff' : (isHovered ? '#ffb347' : '#ff8c24');
+        ctx.lineWidth = isDragged ? 2.4 : 1.6;
+        chamferRectPath(ctx, x, y, card.w, card.h, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Inner brushed titanium trim line
+        ctx.strokeStyle = 'rgba(230, 232, 236, 0.32)';
+        ctx.lineWidth = 1;
+        chamferRectPath(ctx, x + 3, y + 3, card.w - 6, card.h - 6, 10);
+        ctx.stroke();
+
+        // Image viewport inside card
+        const pad = 7;
+        const headerH = 20;
+        const imgX = x + pad;
+        const imgY = y + headerH;
+        const imgW = card.w - pad * 2;
+        const imgH = card.h - headerH - pad;
+
+        if (card.img && card.img.complete && card.img.naturalWidth > 0) {
+          ctx.save();
+          chamferRectPath(ctx, imgX, imgY, imgW, imgH, 6);
+          ctx.clip();
+          ctx.drawImage(card.img, imgX, imgY, imgW, imgH);
+          ctx.restore();
+        }
+
+        // Plate ID header & circuit node dot
+        ctx.fillStyle = '#ffb347';
+        ctx.beginPath();
+        ctx.arc(x + 13, y + 12, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e6e8ec';
+        ctx.font = 'bold 10px "Orbitron", sans-serif';
+        ctx.fillText(card.title, x + 20, y + 15);
+
+        ctx.restore();
+      }
+    }
+
+    // --- Draw Hand Skeleton & Amber-Gold Geometric Reticle ---
+    function drawHandAndReticle(now) {
+      if (state.landmarks && state.cursor.visible && state.cursor.source === 'hand') {
+        const lm = state.landmarks;
+        const connections = [
+          [0, 1], [1, 2], [2, 3], [3, 4],
+          [0, 5], [5, 6], [6, 7], [7, 8],
+          [5, 9], [9, 10], [10, 11], [11, 12],
+          [9, 13], [13, 14], [14, 15], [15, 16],
+          [13, 17], [17, 18], [18, 19], [19, 20],
+          [0, 17]
+        ];
+
+        ctx.save();
+        ctx.strokeStyle = state.cursor.pinching ? '#ffb347' : 'rgba(255, 140, 36, 0.72)';
+        ctx.lineWidth = 1.8;
+
+        for (const [a, b] of connections) {
+          const pa = mapNormalizedPointToScreen(lm[a].x, lm[a].y);
+          const pb = mapNormalizedPointToScreen(lm[b].x, lm[b].y);
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < lm.length; i++) {
+          const pt = mapNormalizedPointToScreen(lm[i].x, lm[i].y);
+          const isTip = i === 4 || i === 8;
+          ctx.fillStyle = isTip ? '#ffffff' : '#ff8c24';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, isTip ? 4.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (!state.cursor.visible) return;
+      const { x, y, pinching } = state.cursor;
+      const r = pinching ? 11 : 17 + Math.sin(now * 0.008) * 2;
+
+      ctx.save();
+      ctx.shadowColor = '#ff8c24';
+      ctx.shadowBlur = 16;
+      ctx.strokeStyle = pinching ? '#ffffff' : '#ffb347';
+      ctx.lineWidth = pinching ? 2.6 : 1.8;
+
+      // Octagonal armor reticle
+      chamferRectPath(ctx, x - r, y - r, r * 2, r * 2, r * 0.55);
+      ctx.stroke();
+
+      ctx.fillStyle = pinching ? '#ff8c24' : '#e6e8ec';
+      ctx.beginPath();
+      ctx.arc(x, y, pinching ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // --- Main Animation Loop ---
+    function animate(now) {
+      processHandFrame(now);
+      ctx.clearRect(0, 0, state.width, state.height);
+      drawCameraFeed(now);
+      drawPictureCards(now);
+      drawHandAndReticle(now);
+      requestAnimationFrame(animate);
+    }
+
+    // --- Orientation & Lifecycle Listeners ---
+    window.addEventListener('resize', updateOrientationState);
+    window.addEventListener('orientationchange', () => setTimeout(updateOrientationState, 120));
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', () => setTimeout(updateOrientationState, 120));
+    }
+
+    updateOrientationState();
+    spawnInitialCards();
+    requestAnimationFrame(animate);
+
+    (async () => {
+      await initCamera();
+      if (state.cameraActive) {
+        await initHandTracking();
+      }
+    })();
+  </script>
+</body>
+</html>
