@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AETHER HUD — Spatial AI Camera Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --hud-primary: #22d3ee;
+      --hud-secondary: #a855f7;
+      --hud-accent: #38bdf8;
+      --hud-danger: #f43f5e;
+      --hud-success: #10b981;
+      --hud-glow: rgba(34, 211, 238, 0.35);
+      --hud-glow-sec: rgba(168, 85, 247, 0.32);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030712;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-mono-hud {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Futuristic scanline and vignette texture over viewport */
+    .hud-scanlines {
+      background:
+        radial-gradient(circle at 50% 50%, transparent 55%, rgba(2, 6, 23, 0.72) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(34, 211, 238, 0.03) 0px,
+          rgba(34, 211, 238, 0.03) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+      pointer-events: none;
+    }
+
+    /* Holographic glass panels */
+    .holo-panel {
+      background: linear-gradient(135deg, rgba(6, 18, 36, 0.72), rgba(15, 10, 35, 0.65));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid color-mix(in srgb, var(--hud-primary) 42%, transparent);
+      box-shadow:
+        0 0 20px -4px var(--hud-glow),
+        inset 0 0 18px -8px var(--hud-glow-sec);
+      border-radius: 14px;
+      position: relative;
+    }
+
+    .holo-panel::before,
+    .holo-panel::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--hud-primary);
+      pointer-events: none;
+      opacity: 0.9;
+    }
+
+    .holo-panel::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--hud-primary);
+      border-left: 2px solid var(--hud-primary);
+      border-top-left-radius: 6px;
+    }
+
+    .holo-panel::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--hud-secondary);
+      border-right: 2px solid var(--hud-secondary);
+      border-bottom-right-radius: 6px;
+    }
+
+    /* HUD action buttons */
+    .hud-btn {
+      background: linear-gradient(145deg, rgba(14, 34, 58, 0.78), rgba(29, 16, 56, 0.72));
+      border: 1px solid color-mix(in srgb, var(--hud-primary) 45%, transparent);
+      box-shadow: 0 0 14px -4px var(--hud-glow);
+      transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .hud-btn:hover,
+    .hud-btn.hud-hovered {
+      border-color: var(--hud-primary);
+      box-shadow: 0 0 22px var(--hud-glow), inset 0 0 12px var(--hud-glow-sec);
+      transform: translateY(-1px) scale(1.02);
+    }
+
+    .hud-btn:active,
+    .hud-btn.hud-pressed {
+      transform: scale(0.96);
+      background: linear-gradient(145deg, color-mix(in srgb, var(--hud-primary) 35%, #082f49), color-mix(in srgb, var(--hud-secondary) 35%, #2e1065));
+      border-color: #ffffff;
+    }
+
+    .hud-btn.active-toggle {
+      border-color: var(--hud-secondary);
+      box-shadow: 0 0 18px var(--hud-glow-sec), inset 0 0 10px var(--hud-glow);
+      background: linear-gradient(145deg, rgba(88, 28, 135, 0.55), rgba(8, 145, 178, 0.45));
+    }
+
+    /* Pulse ring for active voice / recording */
+    @keyframes hudPulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.25); opacity: 0.35; }
+    }
+
+    .pulse-ring {
+      animation: hudPulse 1.6s infinite ease-in-out;
+    }
+
+    /* Hide scrollbars on horizontal action strips */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main Full-Viewport App Container -->
+  <div id="app" class="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+
+    <!-- Hidden source video element for real camera stream -->
+    <video id="sourceVideo" playsinline autoplay muted class="hidden"></video>
+
+    <!-- Main Composited Canvas: Renders Live/Simulated Camera + CGI HUD + Picture Cards + Hand Landmarks + Virtual Cursor -->
+    <canvas id="hudCanvas" class="block w-full h-full"></canvas>
+
+    <!-- Subtle Holographic Scanlines & Vignette -->
+    <div class="hud-scanlines fixed inset-0 z-10"></div>
+
+    <!-- Top Telemetry & Status Bar -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+      <!-- Left: Brand & Telemetry Panel -->
+      <div class="holo-panel px-3 py-2 sm:px-4 sm:py-2.5 pointer-events-auto max-w-[68vw] sm:max-w-sm">
+        <div class="flex items-center gap-2">
+          <span id="hudCoreDot" class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+          <h1 class="font-hud text-xs sm:text-base font-extrabold tracking-widest text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.6)]">
+            AETHER HUD
+          </h1>
+          <span id="themeBadge" class="text-[10px] font-mono-hud px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-200">
+            CYAN-VIOLET
+          </span>
+        </div>
+        <div id="telemetryLine" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-xs font-mono-hud text-cyan-100/80">
+          <span id="camSourceLabel">CAM: INIT</span>
+          <span id="handStatusLabel">HAND: POINTER</span>
+          <span id="fpsLabel">FPS: --</span>
+          <span id="cardCountLabel">CARDS: 0</span>
+        </div>
+      </div>
+
+      <!-- Right: Voice & Camera Controls -->
+      <div class="flex flex-col items-end gap-2 pointer-events-auto">
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <!-- Voice Toggle Button -->
+          <button
+            id="voiceToggleBtn"
+            data-hud-action="toggleVoice"
+            class="hud-btn px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-cyan-100 cursor-pointer"
+            title="Toggle Voice Control"
+          >
+            <span class="relative flex h-2.5 w-2.5">
+              <span id="voicePulse" class="hidden absolute inline-flex h-full w-full rounded-full bg-fuchsia-400 pulse-ring"></span>
+              <span id="voiceDot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400"></span>
+            </span>
+            <span class="font-hud text-[10px] sm:text-xs tracking-wider">VOICE</span>
+          </button>
+
+          <!-- Switch Camera Facing Mode -->
+          <button
+            id="switchCamBtn"
+            data-hud-action="switchCamera"
+            class="hud-btn px-2.5 py-2 sm:px-3 rounded-xl text-xs font-semibold flex items-center gap-1 text-cyan-100 cursor-pointer"
+            title="Switch Front / Rear Camera"
+          >
+            <svg class="w-3.5 h-3.5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span id="facingLabel" class="font-mono-hud text-[10px] sm:text-xs">FRONT</span>
+          </button>
+
+          <!-- Mirror Toggle -->
+          <button
+            id="mirrorBtn"
+            data-hud-action="toggleMirror"
+            class="hud-btn active-toggle px-2.5 py-2 sm:px-3 rounded-xl text-xs font-semibold font-hud text-[10px] sm:text-xs tracking-wider text-cyan-100 cursor-pointer"
+            title="Mirror Camera Feed"
+          >
+            MIRROR
+          </button>
+        </div>
+
+        <!-- Compact Voice Transcript / Status Pill -->
+        <div id="voiceBanner" class="holo-panel px-2.5 py-1 text-[10px] sm:text-xs font-mono-hud text-purple-200/90 max-w-[76vw] sm:max-w-xs truncate">
+          VOICE: Standby — say "spawn picture" or tap chips below
+        </div>
+      </div>
+    </header>
+
+    <!-- Floating Toast / Feedback Banner -->
+    <div id="hudToast" class="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div class="holo-panel px-4 py-1.5 text-xs font-mono-hud text-cyan-200 tracking-wide whitespace-nowrap">
+        SYSTEM READY
+      </div>
+    </div>
+
+    <!-- Bottom Dock: Quick Voice Command Chips + Primary Virtual HUD Buttons -->
+    <footer class="fixed bottom-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-col items-center gap-2 pointer-events-none">
+      <!-- Voice Command Quick Chips -->
+      <div class="w-full max-w-4xl flex items-center gap-1.5 overflow-x-auto no-scrollbar px-1 py-0.5 pointer-events-auto">
+        <span class="text-[10px] font-mono-hud text-purple-300/80 uppercase tracking-wider shrink-0 mr-1">
+          CMD:
+        </span>
+        <button data-voice-cmd="spawn picture" class="voice-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono-hud bg-purple-950/70 hover:bg-purple-800/70 border border-purple-400/40 text-purple-100 transition cursor-pointer">
+          "spawn picture"
+        </button>
+        <button data-voice-cmd="reset layout" class="voice-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono-hud bg-purple-950/70 hover:bg-purple-800/70 border border-purple-400/40 text-purple-100 transition cursor-pointer">
+          "reset layout"
+        </button>
+        <button data-voice-cmd="toggle grid" class="voice-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono-hud bg-purple-950/70 hover:bg-purple-800/70 border border-purple-400/40 text-purple-100 transition cursor-pointer">
+          "toggle grid"
+        </button>
+        <button data-voice-cmd="cycle theme" class="voice-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono-hud bg-purple-950/70 hover:bg-purple-800/70 border border-purple-400/40 text-purple-100 transition cursor-pointer">
+          "cycle theme"
+        </button>
+        <button data-voice-cmd="clear cards" class="voice-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono-hud bg-rose-950/60 hover:bg-rose-800/70 border border-rose-400/40 text-rose-100 transition cursor-pointer">
+          "clear cards"
+        </button>
+      </div>
+
+      <!-- Primary Interactive HUD Action Bar -->
+      <div class="holo-panel w-full max-w-4xl px-2 py-2 sm:px-3.5 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pointer-events-auto">
+        <button
+          id="btnAddPhoto"
+          data-hud-action="addPhoto"
+          class="hud-btn shrink-0 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-hud font-semibold tracking-wider text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>+ ADD PHOTO</span>
+        </button>
+
+        <button
+          id="btnSnapFrame"
+          data-hud-action="snapFrame"
+          class="hud-btn shrink-0 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-hud font-semibold tracking-wider text-purple-200 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>SNAP FRAME</span>
+        </button>
+
+        <button
+          id="btnGridMode"
+          data-hud-action="toggleGrid"
+          class="hud-btn active-toggle shrink-0 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-hud font-semibold tracking-wider text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>GRID MODE</span>
+        </button>
+
+        <button
+          id="btnTheme"
+          data-hud-action="cycleTheme"
+          class="hud-btn shrink-0 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-hud font-semibold tracking-wider text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>THEME</span>
+        </button>
+
+        <button
+          id="btnReset"
+          data-hud-action="resetLayout"
+          class="hud-btn shrink-0 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs font-hud font-semibold tracking-wider text-cyan-200 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>RESET</span>
+        </button>
+
+        <button
+          id="btnRecord"
+          data-hud-action="toggleRecord"
+          class="hud-btn shrink-0 px-3 py-2 sm:px-4 sm:py-2 rounded-xl text-xs font-hud font-bold tracking-wider text-rose-200 border-rose-400/50 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span id="recIndicator" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+          <span id="recLabel">REC</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Download Recording Modal / Bar (appears after recording finishes) -->
+    <div id="recordingResultBar" class="hidden fixed bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-30 holo-panel px-4 py-2.5 flex items-center gap-3 max-w-[92vw]">
+      <span class="text-xs font-mono-hud text-emerald-300">CLIP READY</span>
+      <a id="downloadClipLink" download="aether-hud-session.webm" class="px-3 py-1 rounded-lg bg-cyan-500/25 border border-cyan-300/60 text-xs font-hud text-cyan-100 hover:bg-cyan-500/40">
+        DOWNLOAD .WEBM
+      </a>
+      <button id="dismissClipBtn" class="text-xs font-mono-hud text-slate-300 hover:text-white px-2 py-1 cursor-pointer">
+        CLOSE
+      </button>
+    </div>
+  </div>
+
+  <!-- Application Logic: Camera, MediaPipe Hand Tracking, Pointer Fallback, Voice Control, Floating Cards & WebM Recorder -->
+  <script type="module">
+    /**
+     * =========================================================================
+     * AETHER HUD — ARCHITECTURE & STATE OVERVIEW
+     * =========================================================================
+     * 1. Camera Layer:
+     *    - Attempts navigator.mediaDevices.getUserMedia({ video: { facingMode } }).
+     *    - Supports front/rear toggle and horizontal mirror toggle.
+     *    - Falls back cleanly to a high-tech animated simulated camera feed when
+     *      camera permission is denied, unavailable, or running in a sandbox.
+     *
+     * 2. Hand Tracking + Pointer Fallback:
+     *    - Dynamically imports @mediapipe/tasks-vision (HandLandmarker) from CDN.
+     *    - Tracks 21 hand landmarks per hand:
+     *        * Landmark 8 (Index tip) drives the virtual HUD cursor.
+     *        * Distance between Landmark 4 (Thumb tip) and Landmark 8 (Index tip)
+     *          detects a "pinch" gesture to grab/drag picture cards or click HUD buttons.
+     *    - Seamless pointer/touch fallback: dragging/tapping with mouse or finger
+     *      directly interacts with picture cards and buttons at any time.
+     *
+     * 3. Voice Control (Web Speech API):
+     *    - Uses SpeechRecognition / webkitSpeechRecognition when supported.
+     *    - Matches phrases like "spawn picture", "add photo", "reset layout",
+     *      "toggle grid", "cycle theme", "clear cards", "snap frame", "record".
+     *    - Provides clickable voice command chips for one-tap testing everywhere.
+     *
+     * 4. Floating Picture Cards & Virtual HUD Interaction:
+     *    - Each card has position, size, tilt/glow, and offscreen-rendered artwork
+     *      (procedural synthwave/sci-fi scenes or live camera snapshots).
+     *    - Supports dragging via pinch or mouse/touch, bringing active card to front,
+     *      and snapping/resetting layout.
+     *
+     * 5. Session Recorder:
+     *    - Uses hudCanvas.captureStream(30) + MediaRecorder to export a .webm video
+     *      containing both the camera feed and the CGI HUD overlay.
+     * =========================================================================
+     */
+
+    // --- DOM References ---
+    const canvas = document.getElementById('hudCanvas');
+    const ctx = canvas.getContext('2d');
+    const sourceVideo = document.getElementById('sourceVideo');
+
+    const camSourceLabel = document.getElementById('camSourceLabel');
+    const handStatusLabel = document.getElementById('handStatusLabel');
+    const fpsLabel = document.getElementById('fpsLabel');
+    const cardCountLabel = document.getElementById('cardCountLabel');
+    const themeBadge = document.getElementById('themeBadge');
+    const facingLabel = document.getElementById('facingLabel');
+    const mirrorBtn = document.getElementById('mirrorBtn');
+    const gridBtn = document.getElementById('btnGridMode');
+    const voiceToggleBtn = document.getElementById('voiceToggleBtn');
+    const voicePulse = document.getElementById('voicePulse');
+    const voiceDot = document.getElementById('voiceDot');
+    const voiceBanner = document.getElementById('voiceBanner');
+    const hudToast = document.getElementById('hudToast');
+    const recLabel = document.getElementById('recLabel');
+    const recIndicator = document.getElementById('recIndicator');
+    const recordingResultBar = document.getElementById('recordingResultBar');
+    const downloadClipLink = document.getElementById('downloadClipLink');
+    const dismissClipBtn = document.getElementById('dismissClipBtn');
+
+    // --- Visual Themes ---
+    const THEMES = [
+      {
+        name: 'CYAN-VIOLET',
+        primary: '#22d3ee',
+        secondary: '#a855f7',
+        accent: '#38bdf8',
+        glow: 'rgba(34, 211, 238, 0.35)',
+        glowSec: 'rgba(168, 85, 247, 0.32)',
+        gridColor: 'rgba(34, 211, 238, 0.14)'
+      },
+      {
+        name: 'SOLAR-EMBER',
+        primary: '#fb923c',
+        secondary: '#f43f5e',
+        accent: '#facc15',
+        glow: 'rgba(251, 146, 60, 0.35)',
+        glowSec: 'rgba(244, 63, 94, 0.32)',
+        gridColor: 'rgba(251, 146, 60, 0.14)'
+      },
+      {
+        name: 'EMERALD-MATRIX',
+        primary: '#34d399',
+        secondary: '#06b6d4',
+        accent: '#a3e635',
+        glow: 'rgba(52, 211, 153, 0.35)',
+        glowSec: 'rgba(6, 182, 212, 0.32)',
+        gridColor: 'rgba(52, 211, 153, 0.14)'
+      }
+    ];
+
+    // --- Core Application State ---
+    const state = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      cameraActive: false,
+      cameraSimulated: true,
+      facingMode: 'user', // 'user' | 'environment'
+      mirrored: true,
+      showGrid: true,
+      themeIndex: 0,
+      cards: [],
+      nextCardId: 1,
+      // Virtual / Hand cursor state
+      cursor: {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.45,
+        visible: false,
+        pinching: false,
+        pinchStrength: 0,
+        source: 'pointer', // 'hand' | 'pointer'
+        hoveredAction: null,
+        hoveredCardId: null
+      },
+      draggedCardId: null,
+      dragOffset: { x: 0, y: 0 },
+      pointerDraggingCard: false,
+      // Hand landmarks from MediaPipe
+      landmarks: null,
+      handTrackingReady: false,
+      lastHandDetectTime: 0,
+      // Voice recognition
+      voiceActive: false,
+      recognition: null,
+      // Recording
+      isRecording: false,
+      mediaRecorder: null,
+      recordedChunks: [],
+      // Timing & FPS
+      startTime: performance.now(),
+      lastFrameTime: performance.now(),
+      fpsAccumTime: 0,
+      fpsFrames: 0,
+      fps: 60,
+      toastTimer: null
+    };
+
+    // --- Helper: Show Non-Blocking HUD Toast ---
+    function showToast(message) {
+      hudToast.querySelector('div').textContent = message;
+      hudToast.classList.remove('opacity-0');
+      hudToast.classList.add('opacity-100');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        hudToast.classList.remove('opacity-100');
+        hudToast.classList.add('opacity-0');
+      }, 2100);
+    }
+
+    // --- Helper: Apply Active Color Theme ---
+    function applyTheme(index) {
+      state.themeIndex = ((index % THEMES.length) + THEMES.length) % THEMES.length;
+      const t = THEMES[state.themeIndex];
+      const root = document.documentElement.style;
+      root.setProperty('--hud-primary', t.primary);
+      root.setProperty('--hud-secondary', t.secondary);
+      root.setProperty('--hud-accent', t.accent);
+      root.setProperty('--hud-glow', t.glow);
+      root.setProperty('--hud-glow-sec', t.glowSec);
+      themeBadge.textContent = t.name;
+    }
+
+    // --- Helper: Resize Canvas Responsively ---
+    function resizeCanvas() {
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      // Keep existing cards inside viewport bounds
+      for (const card of state.cards) {
+        card.x = Math.max(12, Math.min(state.width - card.w - 12, card.x));
+        card.y = Math.max(76, Math.min(state.height - card.h - 116, card.y));
+      }
+    }
+
+    // --- Procedural Sci-Fi Artwork Generator for Picture Cards ---
+    function createSynthArtworkDataUrl(variantIndex) {
+      const off = document.createElement('canvas');
+      off.width = 360;
+      off.height = 240;
+      const octx = off.getContext('2d');
+
+      const palettes = [
+        ['#090d26', '#1e1b4b', '#22d3ee', '#c084fc'],
+        ['#140718', '#4c0519', '#fb923c', '#f43f5e'],
+        ['#041815', '#064e3b', '#34d399', '#38bdf8'],
+        ['#090c1c', '#172554', '#818cf8', '#2dd4bf']
+      ];
+      const [bg1, bg2, c1, c2] = palettes[variantIndex % palettes.length];
+
+      const grad = octx.createLinearGradient(0, 0, 360, 240);
+      grad.addColorStop(0, bg1);
+      grad.addColorStop(1, bg2);
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, 360, 240);
+
+      // Perspective synth grid
+      octx.strokeStyle = c1 + '44';
+      octx.lineWidth = 1;
+      for (let x = -180; x <= 540; x += 30) {
+        octx.beginPath();
+        octx.moveTo(180 + (x - 180) * 0.25, 115);
+        octx.lineTo(x, 240);
+        octx.stroke();
+      }
+      for (let i = 0; i < 6; i++) {
+        const y = 122 + i * i * 3.1;
+        octx.beginPath();
+        octx.moveTo(0, y);
+        octx.lineTo(360, y);
+        octx.stroke();
+      }
+
+      // Glowing orbital rings & planet/core
+      octx.save();
+      octx.translate(180, 96);
+      const sunGrad = octx.createRadialGradient(0, -10, 6, 0, 0, 56);
+      sunGrad.addColorStop(0, '#ffffff');
+      sunGrad.addColorStop(0.35, c1);
+      sunGrad.addColorStop(0.85, c2);
+      sunGrad.addColorStop(1, 'transparent');
+      octx.fillStyle = sunGrad;
+      octx.beginPath();
+      octx.arc(0, 0, 56, 0, Math.PI * 2);
+      octx.fill();
+
+      octx.strokeStyle = c1;
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.ellipse(0, 0, 96, 22, -0.24, 0, Math.PI * 2);
+      octx.stroke();
+
+      octx.strokeStyle = c2;
+      octx.lineWidth = 1.5;
+      octx.beginPath();
+      octx.ellipse(0, 0, 122, 30, -0.24, 0, Math.PI * 2);
+      octx.stroke();
+      octx.restore();
+
+      // HUD caption inside artwork
+      octx.fillStyle = 'rgba(255,255,255,0.85)';
+      octx.font = 'bold 12px monospace';
+      octx.fillText(`AETHER-IMG // SECTOR-0${(variantIndex % 9) + 1}`, 14, 24);
+
+      return off.toDataURL('image/png');
+    }
+
+    // --- Create a Floating Virtual Picture Card ---
+    function createPictureCard(options = {}) {
+      const id = state.nextCardId++;
+      const isCompact = state.width < 640;
+      const w = options.w || (isCompact ? Math.min(168, state.width * 0.42) : 204);
+      const h = options.h || Math.round(w * 0.72);
+
+      const minX = 14;
+      const maxX = Math.max(minX + 10, state.width - w - 14);
+      const minY = 88;
+      const maxY = Math.max(minY + 10, state.height - h - 128);
+
+      const defaultX = minX + ((id * 67) % Math.max(40, maxX - minX));
+      const defaultY = minY + ((id * 53) % Math.max(40, maxY - minY));
+
+      const img = new Image();
+      img.src = options.dataUrl || createSynthArtworkDataUrl(id);
+
+      const card = {
+        id,
+        title: options.title || `HOLO-PLATE #0${id}`,
+        x: typeof options.x === 'number' ? options.x : defaultX,
+        y: typeof options.y === 'number' ? options.y : defaultY,
+        w,
+        h,
+        img,
+        floatPhase: Math.random() * Math.PI * 2,
+        isSnap: Boolean(options.isSnap)
+      };
+
+      state.cards.push(card);
+      updateCardCountLabel();
+      return card;
+    }
+
+    function updateCardCountLabel() {
+      cardCountLabel.textContent = `CARDS: ${state.cards.length}`;
+    }
+
+    // --- Reset / Arrange Cards Cleanly ---
+    function resetLayout() {
+      state.cards = [];
+      state.nextCardId = 1;
+      const isCompact = state.width < 640;
+      const w = isCompact ? Math.min(156, state.width * 0.4) : 196;
+      const h = Math.round(w * 0.72);
+      const topY = isCompact ? 96 : 112;
+      const leftX = 18;
+      const rightX = Math.max(leftX + 10, state.width - w - 18);
+      const midY = Math.max(topY + h + 20, Math.min(state.height - h - 135, (state.height - h) * 0.52));
+
+      createPictureCard({ title: 'NEBULA-CORE', x: leftX, y: topY, w, h });
+      createPictureCard({ title: 'SYNTH-GRID', x: rightX, y: topY, w, h });
+      createPictureCard({ title: 'PULSE-NODE', x: Math.max(leftX, (state.width - w) * 0.5), y: midY, w, h });
+      showToast('LAYOUT RESET');
+    }
+
+    // --- Capture Current Camera Frame as a Holographic Picture Card ---
+    function snapCameraFrame() {
+      const off = document.createElement('canvas');
+      off.width = 360;
+      off.height = 240;
+      const octx = off.getContext('2d');
+
+      drawCameraSourceToContext(octx, 360, 240, performance.now());
+
+      // Subtle holographic tint stamp
+      octx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+      octx.lineWidth = 3;
+      octx.strokeRect(4, 4, 352, 232);
+      octx.fillStyle = 'rgba(2, 6, 23, 0.65)';
+      octx.fillRect(10, 10, 148, 22);
+      octx.fillStyle = '#67e8f9';
+      octx.font = 'bold 11px monospace';
+      octx.fillText('LIVE-CAM SNAPSHOT', 16, 25);
+
+      const dataUrl = off.toDataURL('image/png');
+      const card = createPictureCard({
+        title: `CAM-SNAP #0${state.nextCardId - 1}`,
+        dataUrl,
+        isSnap: true
+      });
+      // Bring to top
+      state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+      showToast('CAMERA FRAME CAPTURED');
+    }
+
+    // --- Camera Setup (Live getUserMedia + Simulated Demo Fallback) ---
+    let activeStream = null;
+
+    async function initCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false;
+        state.cameraSimulated = true;
+        camSourceLabel.textContent = 'CAM: SIM-CGI';
+        return;
+      }
+
+      try {
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        };
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        activeStream = stream;
+        sourceVideo.srcObject = stream;
+        await sourceVideo.play();
+
+        state.cameraActive = true;
+        state.cameraSimulated = false;
+        camSourceLabel.textContent = `CAM: LIVE (${state.facingMode.toUpperCase()})`;
+        showToast(`CAMERA ONLINE (${state.facingMode.toUpperCase()})`);
+      } catch (err) {
+        console.warn('Camera unavailable or permission denied, using simulated CGI feed:', err);
+        state.cameraActive = false;
+        state.cameraSimulated = true;
+        camSourceLabel.textContent = 'CAM: SIM-CGI';
+        showToast('SIMULATED CAMERA ACTIVE');
+      }
+    }
+
+    // --- Draw Live or Simulated Camera Feed into Any Target Context ---
+    function drawCameraSourceToContext(targetCtx, targetW, targetH, now) {
+      const theme = THEMES[state.themeIndex];
+
+      if (state.cameraActive && sourceVideo.readyState >= 2) {
+        const vw = sourceVideo.videoWidth || 1280;
+        const vh = sourceVideo.videoHeight || 720;
+        const scale = Math.max(targetW / vw, targetH / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        const dx = (targetW - drawW) * 0.5;
+        const dy = (targetH - drawH) * 0.5;
+
+        targetCtx.save();
+        if (state.mirrored) {
+          targetCtx.translate(targetW, 0);
+          targetCtx.scale(-1, 1);
+        }
+        targetCtx.drawImage(sourceVideo, dx, dy, drawW, drawH);
+        targetCtx.restore();
+      } else {
+        // Simulated futuristic camera feed when no real camera is present
+        const t = (now - state.startTime) * 0.001;
+        const bgGrad = targetCtx.createLinearGradient(0, 0, targetW, targetH);
+        bgGrad.addColorStop(0, '#040918');
+        bgGrad.addColorStop(0.5, '#0b122b');
+        bgGrad.addColorStop(1, '#120826');
+        targetCtx.fillStyle = bgGrad;
+        targetCtx.fillRect(0, 0, targetW, targetH);
+
+        // Animated holographic rings & volumetric waves
+        const cx = targetW * 0.5 + Math.cos(t * 0.6) * (targetW * 0.08);
+        const cy = targetH * 0.48 + Math.sin(t * 0.8) * (targetH * 0.06);
+
+        for (let r = 1; r <= 4; r++) {
+          const radius = Math.min(targetW, targetH) * (0.11 * r) + Math.sin(t * 2 + r) * 8;
+          targetCtx.strokeStyle = r % 2 === 0 ? theme.primary + '38' : theme.secondary + '35';
+          targetCtx.lineWidth = 1.5;
+          targetCtx.beginPath();
+          targetCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+          targetCtx.stroke();
+        }
+
+        // Subtle silhouette / spatial scanner indicator
+        targetCtx.fillStyle = 'rgba(226, 232, 240, 0.08)';
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy - 34, 28, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.beginPath();
+        targetCtx.ellipse(cx, cy + 36, 56, 42, 0, Math.PI, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        targetCtx.font = '12px "JetBrains Mono", monospace';
+        targetCtx.textAlign = 'center';
+        targetCtx.fillText('SIMULATED OPTICAL FEED // GESTURE & POINTER READY', targetW * 0.5, targetH * 0.5 + 96);
+        targetCtx.textAlign = 'left';
+      }
+    }
+
+    // --- MediaPipe HandLandmarker Integration (with Graceful Fallback) ---
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+
+    async function initHandTracking() {
+      if (!state.cameraActive) {
+        handStatusLabel.textContent = 'HAND: POINTER';
+        return;
+      }
+
+      try {
+        handStatusLabel.textContent = 'HAND: LOADING...';
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+        const { HandLandmarker, FilesetResolver } = vision;
+
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.55,
+          minHandPresenceConfidence: 0.55,
+          minTrackingConfidence: 0.55
+        });
+
+        state.handTrackingReady = true;
+        handStatusLabel.textContent = 'HAND: ACTIVE';
+        showToast('HAND GESTURE TRACKING ONLINE');
+      } catch (err) {
+        console.warn('MediaPipe HandLandmarker failed to load; using pointer/touch mode:', err);
+        state.handTrackingReady = false;
+        handStatusLabel.textContent = 'HAND: POINTER';
+      }
+    }
+
+    function processHandFrame(now) {
+      if (!state.handTrackingReady || !handLandmarker || !state.cameraActive) return;
+      if (sourceVideo.readyState < 2) return;
+      if (sourceVideo.currentTime === lastVideoTime) return;
+
+      lastVideoTime = sourceVideo.currentTime;
+      const results = handLandmarker.detectForVideo(sourceVideo, now);
+
+      if (results.landmarks && results.landmarks.length > 0) {
+        const lm = results.landmarks[0];
+        state.landmarks = lm;
+        state.lastHandDetectTime = now;
+
+        // Landmark 8 = index finger tip; Landmark 4 = thumb tip
+        const indexTip = lm[8];
+        const thumbTip = lm[4];
+
+        const rawX = state.mirrored ? (1 - indexTip.x) * state.width : indexTip.x * state.width;
+        const rawY = indexTip.y * state.height;
+
+        // Smooth cursor movement
+        const smooth = 0.35;
+        state.cursor.x += (rawX - state.cursor.x) * smooth;
+        state.cursor.y += (rawY - state.cursor.y) * smooth;
+        state.cursor.visible = true;
+        state.cursor.source = 'hand';
+
+        // Normalized pinch distance between thumb tip and index tip
+        const dx = thumbTip.x - indexTip.x;
+        const dy = thumbTip.y - indexTip.y;
+        const dist = Math.hypot(dx, dy);
+
+        const wasPinching = state.cursor.pinching;
+        // Threshold calibrated for normalized camera coordinates
+        const isPinching = dist < 0.055;
+        state.cursor.pinchStrength = Math.max(0, Math.min(1, 1 - (dist - 0.035) / 0.08));
+        state.cursor.pinching = isPinching;
+
+        if (isPinching && !wasPinching) {
+          onCursorPinchStart(state.cursor.x, state.cursor.y);
+        } else if (isPinching && wasPinching) {
+          onCursorDrag(state.cursor.x, state.cursor.y);
+        } else if (!isPinching && wasPinching) {
+          onCursorPinchEnd(state.cursor.x, state.cursor.y);
+        }
+
+        handStatusLabel.textContent = isPinching ? 'HAND: PINCH' : 'HAND: TRACKING';
+      } else if (now - state.lastHandDetectTime > 600) {
+        state.landmarks = null;
+        if (state.cursor.source === 'hand') {
+          state.cursor.pinching = false;
+          releaseDraggedCard();
+          handStatusLabel.textContent = 'HAND: SEARCHING';
+        }
+      }
+    }
+
+    // --- Unified Virtual Cursor / Gesture Interaction Logic ---
+    function findCardAt(x, y) {
+      for (let i = state.cards.length - 1; i >= 0; i--) {
+        const c = state.cards[i];
+        if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) {
+          return c;
+        }
+      }
+      return null;
+    }
+
+    function findHudActionAt(x, y) {
+      const buttons = document.querySelectorAll('[data-hud-action]');
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          return { action: btn.dataset.hudAction, element: btn };
+        }
+      }
+      return null;
+    }
+
+    function updateCursorHoverStates(x, y) {
+      const hitAction = findHudActionAt(x, y);
+      document.querySelectorAll('[data-hud-action].hud-hovered').forEach(el => {
+        if (!hitAction || el !== hitAction.element) {
+          el.classList.remove('hud-hovered');
+        }
+      });
+
+      if (hitAction) {
+        hitAction.element.classList.add('hud-hovered');
+        state.cursor.hoveredAction = hitAction.action;
+        state.cursor.hoveredCardId = null;
+      } else {
+        state.cursor.hoveredAction = null;
+        const card = findCardAt(x, y);
+        state.cursor.hoveredCardId = card ? card.id : null;
+      }
+    }
+
+    function onCursorPinchStart(x, y) {
+      const hitAction = findHudActionAt(x, y);
+      if (hitAction) {
+        hitAction.element.classList.add('hud-pressed');
+        triggerHudAction(hitAction.action);
+        setTimeout(() => hitAction.element.classList.remove('hud-pressed'), 180);
+        return;
+      }
+
+      const card = findCardAt(x, y);
+      if (card) {
+        // Bring card to top of z-order
+        state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+        state.draggedCardId = card.id;
+        state.dragOffset.x = x - card.x;
+        state.dragOffset.y = y - card.y;
+      }
+    }
+
+    function onCursorDrag(x, y) {
+      if (state.draggedCardId === null) return;
+      const card = state.cards.find(c => c.id === state.draggedCardId);
+      if (!card) return;
+
+      const nextX = x - state.dragOffset.x;
+      const nextY = y - state.dragOffset.y;
+      card.x = Math.max(10, Math.min(state.width - card.w - 10, nextX));
+      card.y = Math.max(72, Math.min(state.height - card.h - 112, nextY));
+    }
+
+    function onCursorPinchEnd() {
+      releaseDraggedCard();
+    }
+
+    function releaseDraggedCard() {
+      state.draggedCardId = null;
+      state.pointerDraggingCard = false;
+    }
+
+    // --- Pointer & Touch Fallback Listeners ---
+    function handlePointerDown(e) {
+      // Let standard DOM click handlers run for HTML buttons/chips
+      if (e.target.closest('button, a')) return;
+
+      const pt = e.touches ? e.touches[0] : e;
+      state.cursor.x = pt.clientX;
+      state.cursor.y = pt.clientY;
+      state.cursor.visible = true;
+      state.cursor.source = 'pointer';
+      state.cursor.pinching = true;
+
+      const card = findCardAt(pt.clientX, pt.clientY);
+      if (card) {
+        state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+        state.draggedCardId = card.id;
+        state.pointerDraggingCard = true;
+        state.dragOffset.x = pt.clientX - card.x;
+        state.dragOffset.y = pt.clientY - card.y;
+      }
+    }
+
+    function handlePointerMove(e) {
+      const pt = e.touches ? e.touches[0] : e;
+      if (!pt) return;
+
+      state.cursor.x = pt.clientX;
+      state.cursor.y = pt.clientY;
+      state.cursor.visible = true;
+      if (!state.handTrackingReady || state.cursor.source === 'pointer') {
+        state.cursor.source = 'pointer';
+      }
+
+      updateCursorHoverStates(pt.clientX, pt.clientY);
+
+      if (state.pointerDraggingCard && state.draggedCardId !== null) {
+        onCursorDrag(pt.clientX, pt.clientY);
+      }
+    }
+
+    function handlePointerUp() {
+      if (state.cursor.source === 'pointer') {
+        state.cursor.pinching = false;
+      }
+      releaseDraggedCard();
+    }
+
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+    window.addEventListener('touchstart', handlePointerDown, { passive: true });
+    window.addEventListener('touchmove', handlePointerMove, { passive: true });
+    window.addEventListener('touchend', handlePointerUp);
+
+    // --- HUD Actions Dispatcher ---
+    async function triggerHudAction(action) {
+      switch (action) {
+        case 'addPhoto': {
+          const card = createPictureCard();
+          state.cards = state.cards.filter(c => c.id !== card.id).concat(card);
+          showToast(`SPAWNED ${card.title}`);
+          break;
+        }
+        case 'snapFrame': {
+          snapCameraFrame();
+          break;
+        }
+        case 'toggleGrid': {
+          state.showGrid = !state.showGrid;
+          gridBtn.classList.toggle('active-toggle', state.showGrid);
+          showToast(state.showGrid ? 'SPATIAL GRID: ON' : 'SPATIAL GRID: OFF');
+          break;
+        }
+        case 'cycleTheme': {
+          applyTheme(state.themeIndex + 1);
+          showToast(`THEME: ${THEMES[state.themeIndex].name}`);
+          break;
+        }
+        case 'resetLayout': {
+          resetLayout();
+          break;
+        }
+        case 'switchCamera': {
+          state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+          facingLabel.textContent = state.facingMode === 'user' ? 'FRONT' : 'REAR';
+          await initCamera();
+          if (state.cameraActive && !state.handTrackingReady) {
+            await initHandTracking();
+          }
+          break;
+        }
+        case 'toggleMirror': {
+          state.mirrored = !state.mirrored;
+          mirrorBtn.classList.toggle('active-toggle', state.mirrored);
+          showToast(state.mirrored ? 'MIRROR: ON' : 'MIRROR: OFF');
+          break;
+        }
+        case 'toggleVoice': {
+          toggleVoiceRecognition();
+          break;
+        }
+        case 'toggleRecord': {
+          toggleRecording();
+          break;
+        }
+        case 'clearCards': {
+          state.cards = [];
+          updateCardCountLabel();
+          showToast('ALL PICTURE CARDS CLEARED');
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    // Wire up buttons with data-hud-action
+    document.querySelectorAll('[data-hud-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerHudAction(btn.dataset.hudAction);
+      });
+    });
+
+    // --- Voice Control (Web Speech API + Command Chips) ---
+    function runVoiceCommandText(transcript) {
+      const clean = transcript.toLowerCase().trim();
+      voiceBanner.textContent = `VOICE: "${clean}"`;
+
+      if (clean.includes('spawn') || clean.includes('add photo') || clean.includes('new picture') || clean.includes('picture')) {
+        triggerHudAction('addPhoto');
+      } else if (clean.includes('snap') || clean.includes('capture') || clean.includes('frame')) {
+        triggerHudAction('snapFrame');
+      } else if (clean.includes('reset') || clean.includes('layout') || clean.includes('arrange')) {
+        triggerHudAction('resetLayout');
+      } else if (clean.includes('grid')) {
+        triggerHudAction('toggleGrid');
+      } else if (clean.includes('theme') || clean.includes('color') || clean.includes('cycle')) {
+        triggerHudAction('cycleTheme');
+      } else if (clean.includes('clear') || clean.includes('remove') || clean.includes('delete')) {
+        triggerHudAction('clearCards');
+      } else if (clean.includes('record') || clean.includes('clip')) {
+        triggerHudAction('toggleRecord');
+      } else {
+        showToast(`HEARD: "${clean}"`);
+      }
+    }
+
+    // Quick command chips for instant testing on any device
+    document.querySelectorAll('[data-voice-cmd]').forEach(chip => {
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        runVoiceCommandText(chip.dataset.voiceCmd);
+      });
+    });
+
+    function setupSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        voiceBanner.textContent = 'VOICE: Browser Speech API unavailable — tap CMD chips';
+        return null;
+      }
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.continuous = true;
+
+      rec.onstart = () => {
+        state.voiceActive = true;
+        voiceDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-fuchsia-400';
+        voicePulse.classList.remove('hidden');
+        voiceToggleBtn.classList.add('active-toggle');
+        voiceBanner.textContent = 'VOICE: Listening... say "spawn picture"';
+      };
+
+      rec.onresult = (event) => {
+        const lastIndex = event.results.length - 1;
+        const spoken = event.results[lastIndex][0].transcript;
+        runVoiceCommandText(spoken);
+      };
+
+      rec.onerror = (event) => {
+        console.warn('SpeechRecognition error:', event.error);
+        voiceBanner.textContent = `VOICE: ${event.error} (tap CMD chips anytime)`;
+      };
+
+      rec.onend = () => {
+        if (state.voiceActive) {
+          try {
+            rec.start();
+          } catch (_) {
+            state.voiceActive = false;
+          }
+        }
+        if (!state.voiceActive) {
+          voiceDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400';
+          voicePulse.classList.add('hidden');
+          voiceToggleBtn.classList.remove('active-toggle');
+        }
+      };
+
+      return rec;
+    }
+
+    function toggleVoiceRecognition() {
+      if (!state.recognition) {
+        state.recognition = setupSpeechRecognition();
+      }
+      if (!state.recognition) {
+        showToast('USE COMMAND CHIPS BELOW');
+        return;
+      }
+
+      if (!state.voiceActive) {
+        try {
+          state.voiceActive = true;
+          state.recognition.start();
+          showToast('VOICE CONTROL ENABLED');
+        } catch (err) {
+          console.warn('Could not start SpeechRecognition:', err);
+          state.voiceActive = false;
+          showToast('VOICE PERMISSION NEEDED');
+        }
+      } else {
+        state.voiceActive = false;
+        try {
+          state.recognition.stop();
+        } catch (_) {}
+        voiceDot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400';
+        voicePulse.classList.add('hidden');
+        voiceToggleBtn.classList.remove('active-toggle');
+        voiceBanner.textContent = 'VOICE: Standby';
+        showToast('VOICE CONTROL PAUSED');
+      }
+    }
+
+    // --- Session Recording via Canvas CaptureStream + MediaRecorder ---
+    function toggleRecording() {
+      if (!state.isRecording) {
+        try {
+          const stream = canvas.captureStream(30);
+          const mimeCandidates = [
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
+          const mimeType = mimeCandidates.find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+          const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+          state.recordedChunks = [];
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+              state.recordedChunks.push(ev.data);
+            }
+          };
+
+          recorder.onstop = () => {
+            const blob = new Blob(state.recordedChunks, { type: mimeType || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            downloadClipLink.href = url;
+            downloadClipLink.download = `aether-hud-${Date.now()}.webm`;
+            recordingResultBar.classList.remove('hidden');
+            showToast('WEBM CLIP SAVED');
+          };
+
+          recorder.start();
+          state.mediaRecorder = recorder;
+          state.isRecording = true;
+          recLabel.textContent = 'STOP';
+          recIndicator.classList.add('animate-ping');
+          recordingResultBar.classList.add('hidden');
+          showToast('RECORDING HUD SESSION');
+        } catch (err) {
+          console.warn('MediaRecorder not supported in this environment:', err);
+          showToast('RECORDING UNSUPPORTED HERE');
+        }
+      } else {
+        state.isRecording = false;
+        recLabel.textContent = 'REC';
+        recIndicator.classList.remove('animate-ping');
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          state.mediaRecorder.stop();
+        }
+      }
+    }
+
+    dismissClipBtn.addEventListener('click', () => {
+      recordingResultBar.classList.add('hidden');
+    });
+
+    // --- CGI HUD Rendering Pipeline ---
+    function drawSpatialGrid(now) {
+      if (!state.showGrid) return;
+      const theme = THEMES[state.themeIndex];
+      const step = state.width < 640 ? 36 : 48;
+      const drift = ((now - state.startTime) * 0.015) % step;
+
+      ctx.save();
+      ctx.strokeStyle = theme.gridColor;
+      ctx.lineWidth = 1;
+
+      for (let x = drift; x < state.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, state.height);
+        ctx.stroke();
+      }
+      for (let y = drift; y < state.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.width, y);
+        ctx.stroke();
+      }
+
+      // Central reticle ring
+      const cx = state.width * 0.5;
+      const cy = state.height * 0.5;
+      const r = Math.min(state.width, state.height) * 0.14;
+      ctx.strokeStyle = theme.primary + '36';
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    function drawPictureCards(now) {
+      const theme = THEMES[state.themeIndex];
+      const t = (now - state.startTime) * 0.002;
+
+      for (const card of state.cards) {
+        const isDragged = state.draggedCardId === card.id;
+        const isHovered = state.cursor.hoveredCardId === card.id;
+        const floatY = isDragged ? 0 : Math.sin(t + card.floatPhase) * 3;
+        const x = card.x;
+        const y = card.y + floatY;
+
+        ctx.save();
+
+        // Outer holographic glow
+        ctx.shadowColor = isDragged ? theme.secondary : theme.primary;
+        ctx.shadowBlur = isDragged || isHovered ? 24 : 12;
+
+        // Card frame background
+        ctx.fillStyle = 'rgba(7, 16, 36, 0.78)';
+        ctx.strokeStyle = isDragged ? theme.secondary : (isHovered ? '#ffffff' : theme.primary);
+        ctx.lineWidth = isDragged ? 2.5 : 1.5;
+
+        roundRectPath(ctx, x, y, card.w, card.h, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Inner image area
+        const pad = 6;
+        const headerH = 20;
+        const imgX = x + pad;
+        const imgY = y + headerH;
+        const imgW = card.w - pad * 2;
+        const imgH = card.h - headerH - pad;
+
+        if (card.img && card.img.complete && card.img.naturalWidth > 0) {
+          ctx.save();
+          roundRectPath(ctx, imgX, imgY, imgW, imgH, 8);
+          ctx.clip();
+          ctx.drawImage(card.img, imgX, imgY, imgW, imgH);
+
+          // Subtle holographic scanline across card image
+          const scanY = imgY + ((now * 0.06 + card.id * 40) % Math.max(10, imgH));
+          ctx.fillStyle = theme.primary + '24';
+          ctx.fillRect(imgX, scanY, imgW, 3);
+          ctx.restore();
+        }
+
+        // Card header label
+        ctx.fillStyle = theme.primary;
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.fillText(card.title, x + 8, y + 14);
+
+        // Corner brackets on card
+        const bLen = 10;
+        ctx.strokeStyle = theme.secondary;
+        ctx.lineWidth = 2;
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(x, y + bLen);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + bLen, y);
+        ctx.stroke();
+        // Bottom-right
+        ctx.beginPath();
+        ctx.moveTo(x + card.w - bLen, y + card.h);
+        ctx.lineTo(x + card.w, y + card.h);
+        ctx.lineTo(x + card.w, y + card.h - bLen);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    function drawHandSkeleton() {
+      if (!state.landmarks || !state.cursor.visible || state.cursor.source !== 'hand') return;
+      const theme = THEMES[state.themeIndex];
+      const lm = state.landmarks;
+
+      const connections = [
+        [0, 1], [1, 2], [2, 3], [3, 4],       // Thumb
+        [0, 5], [5, 6], [6, 7], [7, 8],       // Index
+        [5, 9], [9, 10], [10, 11], [11, 12],  // Middle
+        [9, 13], [13, 14], [14, 15], [15, 16],// Ring
+        [13, 17], [17, 18], [18, 19], [19, 20],// Pinky
+        [0, 17]
+      ];
+
+      ctx.save();
+      ctx.strokeStyle = state.cursor.pinching ? theme.secondary : theme.primary;
+      ctx.lineWidth = 2;
+
+      for (const [a, b] of connections) {
+        const pa = lm[a];
+        const pb = lm[b];
+        const ax = state.mirrored ? (1 - pa.x) * state.width : pa.x * state.width;
+        const ay = pa.y * state.height;
+        const bx = state.mirrored ? (1 - pb.x) * state.width : pb.x * state.width;
+        const by = pb.y * state.height;
+
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < lm.length; i++) {
+        const p = lm[i];
+        const px = state.mirrored ? (1 - p.x) * state.width : p.x * state.width;
+        const py = p.y * state.height;
+        const isTip = i === 4 || i === 8;
+
+        ctx.fillStyle = isTip ? '#ffffff' : theme.accent;
+        ctx.beginPath();
+        ctx.arc(px, py, isTip ? 5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawVirtualCursor(now) {
+      if (!state.cursor.visible) return;
+      const theme = THEMES[state.themeIndex];
+      const { x, y, pinching, source } = state.cursor;
+      const pulse = Math.sin(now * 0.008) * 2.5;
+      const radius = pinching ? 11 : 17 + pulse;
+
+      ctx.save();
+      ctx.shadowColor = pinching ? theme.secondary : theme.primary;
+      ctx.shadowBlur = 18;
+
+      ctx.strokeStyle = pinching ? theme.secondary : theme.primary;
+      ctx.lineWidth = pinching ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner reticle dot
+      ctx.fillStyle = pinching ? '#f472b6' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x, y, pinching ? 5.5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mode badge near cursor
+      ctx.shadowBlur = 0;
+      ctx.font = 'bold 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = pinching ? '#f5d0fe' : '#a5f3fc';
+      const label = pinching ? 'PINCH / GRAB' : (source === 'hand' ? 'INDEX AIM' : 'POINTER');
+      ctx.fillText(label, x + 16, y - 10);
+      ctx.restore();
+    }
+
+    function drawRecordingBadge(now) {
+      if (!state.isRecording) return;
+      const blink = Math.sin(now * 0.01) > 0;
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      roundRectPath(ctx, state.width * 0.5 - 56, 62, 112, 24, 12);
+      ctx.fill();
+
+      ctx.fillStyle = blink ? '#f43f5e' : '#fda4af';
+      ctx.beginPath();
+      ctx.arc(state.width * 0.5 - 40, 74, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fecdd3';
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.fillText('REC LIVE', state.width * 0.5 - 27, 78);
+      ctx.restore();
+    }
+
+    function roundRectPath(context, x, y, w, h, r) {
+      const radius = Math.min(r, w * 0.5, h * 0.5);
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + w, y, x + w, y + h, radius);
+      context.arcTo(x + w, y + h, x, y + h, radius);
+      context.arcTo(x, y + h, x, y, radius);
+      context.arcTo(x, y, x + w, y, radius);
+      context.closePath();
+    }
+
+    // --- Main Animation Loop ---
+    function animate(now) {
+      const dt = now - state.lastFrameTime;
+      state.lastFrameTime = now;
+
+      // FPS counter update every 400ms
+      state.fpsAccumTime += dt;
+      state.fpsFrames += 1;
+      if (state.fpsAccumTime >= 400) {
+        state.fps = Math.round((state.fpsFrames * 1000) / state.fpsAccumTime);
+        fpsLabel.textContent = `FPS: ${state.fps}`;
+        state.fpsAccumTime = 0;
+        state.fpsFrames = 0;
+      }
+
+      processHandFrame(now);
+
+      ctx.clearRect(0, 0, state.width, state.height);
+      drawCameraSourceToContext(ctx, state.width, state.height, now);
+      drawSpatialGrid(now);
+      drawPictureCards(now);
+      drawHandSkeleton();
+      drawVirtualCursor(now);
+      drawRecordingBadge(now);
+
+      requestAnimationFrame(animate);
+    }
+
+    // --- Initialization Sequence ---
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
+
+    resizeCanvas();
+    applyTheme(0);
+    resetLayout();
+    requestAnimationFrame(animate);
+
+    // Initialize camera & optional hand tracking asynchronously
+    (async () => {
+      await initCamera();
+      if (state.cameraActive) {
+        await initHandTracking();
+      }
+    })();
+  </script>
+</body>
+</html>
