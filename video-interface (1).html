@@ -1,0 +1,2553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Video Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --vi-obsidian: #0b0c10;
+      --vi-charcoal: #14161c;
+      --vi-steel: #e6e8ec;
+      --vi-amber: #ff8c24;
+      --vi-gold: #ffb347;
+      --vi-amber-glow: rgba(255, 140, 36, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--vi-obsidian);
+      color: var(--vi-steel);
+      font-family: 'Rajdhani', 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .font-mono-hud {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Full-stage container that physically rotates 90° / -90° / 180° with the phone */
+    #stage {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(0deg);
+      transform-origin: center center;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s ease, height 0.28s ease;
+      overflow: hidden;
+      background-color: var(--vi-obsidian);
+    }
+
+    /* Native camera preview: drawn by the phone's video hardware, under the AR canvas */
+    #cameraFrame {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      overflow: hidden;
+      display: none;
+      pointer-events: none;
+    }
+    #cameraFrame video {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      max-width: none;
+      max-height: none;
+      object-fit: fill;
+    }
+    #hudCanvas {
+      position: relative;
+    }
+
+    /* Subtle dark vignette and micro grid scanline texture */
+    .vi-vignette {
+      background:
+        radial-gradient(circle at 50% 50%, transparent 62%, rgba(5, 6, 9, 0.68) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 140, 36, 0.02) 0px,
+          rgba(255, 140, 36, 0.02) 1px,
+          transparent 1px,
+          transparent 6px
+        );
+      pointer-events: none;
+    }
+
+    /* Chamfered Obsidian & Brushed Titanium Armor Dock */
+    .armor-dock {
+      background: linear-gradient(155deg, rgba(20, 22, 28, 0.92), rgba(11, 12, 16, 0.96));
+      border: 1px solid rgba(255, 140, 36, 0.58);
+      box-shadow:
+        0 0 26px -4px var(--vi-amber-glow),
+        inset 0 0 0 2px rgba(230, 232, 236, 0.14),
+        inset 0 0 18px -6px rgba(255, 179, 71, 0.28);
+      clip-path: polygon(
+        14px 0%,
+        calc(100% - 14px) 0%,
+        100% 14px,
+        100% calc(100% - 14px),
+        calc(100% - 14px) 100%,
+        14px 100%,
+        0% calc(100% - 14px),
+        0% 14px
+      );
+      position: relative;
+    }
+
+    /* Chamfered Armor Action Buttons */
+    .armor-btn {
+      background: linear-gradient(160deg, rgba(32, 35, 44, 0.94), rgba(13, 15, 20, 0.98));
+      border: 1px solid rgba(230, 232, 236, 0.3);
+      box-shadow:
+        inset 0 1px 0 rgba(230, 232, 236, 0.22),
+        0 0 12px -4px rgba(255, 140, 36, 0.35);
+      color: var(--vi-steel);
+      touch-action: manipulation;
+      pointer-events: auto;
+      clip-path: polygon(
+        9px 0%,
+        calc(100% - 9px) 0%,
+        100% 9px,
+        100% calc(100% - 9px),
+        calc(100% - 9px) 100%,
+        9px 100%,
+        0% calc(100% - 9px),
+        0% 9px
+      );
+      transition: transform 0.12s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+
+    .armor-btn:hover,
+    .armor-btn.hud-hovered {
+      border-color: var(--vi-gold);
+      color: #ffffff;
+      background: linear-gradient(160deg, rgba(56, 36, 18, 0.94), rgba(20, 22, 28, 0.98));
+      box-shadow:
+        0 0 20px var(--vi-amber-glow),
+        inset 0 0 12px rgba(255, 179, 71, 0.32);
+    }
+
+    .armor-btn:active,
+    .armor-btn.hud-pressed {
+      transform: scale(0.94);
+      border-color: #ffffff;
+      background: linear-gradient(160deg, rgba(255, 140, 36, 0.5), rgba(35, 22, 12, 0.96));
+    }
+
+    .armor-btn.active-toggle {
+      border-color: var(--vi-amber);
+      color: var(--vi-gold);
+      background: linear-gradient(160deg, rgba(72, 40, 14, 0.92), rgba(18, 20, 26, 0.98));
+      box-shadow:
+        0 0 18px var(--vi-amber-glow),
+        inset 0 0 10px rgba(255, 140, 36, 0.35);
+    }
+
+    /* Bottom Dock Inside Rotated Stage */
+    #controlDockWrapper {
+      position: absolute;
+      z-index: 30;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #controlDock {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      max-width: 780px;
+      padding: 8px 10px;
+      overflow-x: auto;
+      pointer-events: auto;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Rotatable Stage: turns 90° / -90° / 180° physically with the phone -->
+  <div id="stage">
+    <!-- Live camera preview -->
+    <div id="cameraFrame"><video id="sourceVideo" playsinline autoplay muted></video></div>
+
+    <!-- Hidden file input so user can load personal photos onto floating panels -->
+    <input id="photoUploadInput" type="file" accept="image/*" multiple class="hidden" />
+
+    <!-- Transparent AR canvas: Floating Panels + Hand Tracking -->
+    <canvas id="hudCanvas" class="block w-full h-full"></canvas>
+
+    <!-- Purely Visual Vignette & Scanline Layer (never blocks clicks) -->
+    <div class="vi-vignette absolute inset-0 z-10"></div>
+
+    <!-- Performance readout (tap the zoom number or say "interface show stats") -->
+    <pre id="statsPanel" class="hidden absolute top-14 left-3 z-40 pointer-events-none m-0 px-2 py-1 text-[10px] font-mono-hud text-[#ffb347] bg-black/70"></pre>
+
+    <!-- Minimal Transient Feedback Pill -->
+    <div id="hudToast" class="absolute top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div class="armor-dock px-4 py-1.5 text-xs font-hud tracking-widest text-[#ffb347] whitespace-nowrap">
+        READY
+      </div>
+    </div>
+
+    <!-- Quick Voice-Command Fallback Bar (Shown when mic is blocked/unavailable or toggled) -->
+    <div id="quickCmdBar" class="hidden absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 max-w-[94%] armor-dock">
+      <span id="micDiagLabel" class="w-full text-center text-[10px] font-mono-hud text-[#ffb347] tracking-wider">
+        MIC FALLBACK READY
+      </span>
+      <button type="button" data-hud-action="openSigil:1" class="armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">
+        OPEN SIGIL 1
+      </button>
+      <button type="button" data-hud-action="openSigil:2" class="armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">
+        OPEN SIGIL 2
+      </button>
+      <button type="button" data-hud-action="centerPanels" class="armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">
+        CENTER PANELS
+      </button>
+      <button type="button" data-hud-action="zoomReset" class="armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">
+        ZOOM RESET
+      </button>
+      <button type="button" data-hud-action="toggleRecord" class="armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">
+        RECORD
+      </button>
+    </div>
+
+    <!-- Samsung-Style Zoom Level Pills & Live Readout (above bottom dock) -->
+    <div id="zoomControlsWrapper" class="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0b0c10]/80 border border-[#ff8c24]/45" style="bottom: calc(74px + env(safe-area-inset-bottom, 0px));">
+      <button type="button" data-zoom-preset="0.6" data-hud-action="zoomPreset:0.6" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">0.6x</button>
+      <button type="button" data-zoom-preset="1.0" data-hud-action="zoomPreset:1.0" class="zoom-pill armor-btn active-toggle px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">1.0x</button>
+      <button type="button" data-zoom-preset="2.0" data-hud-action="zoomPreset:2.0" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">2.0x</button>
+      <button type="button" data-zoom-preset="3.0" data-hud-action="zoomPreset:3.0" class="zoom-pill armor-btn px-2.5 py-1 text-[10px] font-hud font-bold tracking-wider cursor-pointer">3.0x</button>
+      <span id="zoomBadge" class="ml-1 px-1.5 text-[10px] font-mono-hud text-[#ffb347]">1.0x</span>
+    </div>
+
+    <!-- Bottom Control Dock (rotates cleanly along with the stage; FLIP buttons removed) -->
+    <div id="controlDockWrapper">
+      <nav id="controlDock" class="armor-dock no-scrollbar" aria-label="Video Interface Controls">
+        <!-- Add Sigil Panel -->
+        <button
+          type="button"
+          id="btnAddPanel"
+          data-hud-action="addPanel"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Add Sigil Panel"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span class="pointer-events-none">+ SIGIL</span>
+        </button>
+
+        <!-- Load Image Into Panel -->
+        <button
+          type="button"
+          id="btnUploadPanel"
+          data-hud-action="uploadPanel"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Load Image Into Panel"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ffb347] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="pointer-events-none">+ PHOTO</span>
+        </button>
+
+        <!-- Switch Rear / Front Camera -->
+        <button
+          type="button"
+          id="btnSwitchCam"
+          data-hud-action="switchCamera"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Switch Rear / Front Camera"
+        >
+          <svg class="w-3.5 h-3.5 text-[#ff8c24] shrink-0 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+          <span id="facingLabel" class="pointer-events-none">FRONT</span>
+        </button>
+
+        <!-- Reset Sigil Panels -->
+        <button
+          type="button"
+          id="btnResetPanels"
+          data-hud-action="resetPanels"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Reset Sigil Panels"
+        >
+          <span class="pointer-events-none">RESET</span>
+        </button>
+
+        <!-- Toggle HUD Grid -->
+        <button
+          type="button"
+          id="btnHudGrid"
+          data-hud-action="toggleHud"
+          class="armor-btn active-toggle shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Toggle HUD Overlay"
+        >
+          <span class="pointer-events-none">HUD</span>
+        </button>
+
+        <!-- Voice Control Toggle -->
+        <button
+          type="button"
+          id="btnVoice"
+          data-hud-action="toggleVoice"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Toggle Voice Commands"
+        >
+          <span id="voiceDot" class="w-2 h-2 rounded-full bg-zinc-400 shrink-0 pointer-events-none"></span>
+          <span id="voiceLabel" class="pointer-events-none">VOICE</span>
+        </button>
+
+        <!-- Clear All Panels -->
+        <button
+          type="button"
+          id="btnClear"
+          data-hud-action="clearPanels"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Clear Panels"
+        >
+          <span class="pointer-events-none">CLEAR</span>
+        </button>
+
+        <!-- Record Session -->
+        <button
+          type="button"
+          id="btnRecord"
+          data-hud-action="toggleRecord"
+          class="armor-btn shrink-0 px-3 py-2.5 text-[11px] sm:text-xs font-hud font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+          title="Record Video Clip"
+        >
+          <span id="recIndicator" class="w-2.5 h-2.5 rounded-full bg-[#ff8c24] shrink-0 pointer-events-none"></span>
+          <span id="recLabel" class="pointer-events-none">REC</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Compact Download Bar When Recording Finishes -->
+    <div id="recordingResultBar" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-40 armor-dock px-4 py-2 flex items-center gap-3 max-w-[92%]">
+      <span class="text-xs font-hud text-[#ffb347]">CLIP READY</span>
+      <a id="downloadClipLink" data-hud-action="saveClip" download="video-interface.mp4" class="armor-btn px-3 py-1 text-xs font-hud text-white cursor-pointer">
+        SAVE
+      </a>
+      <button type="button" id="dismissClipBtn" data-hud-action="dismissClip" class="text-xs font-mono-hud text-zinc-300 hover:text-white px-2 py-1 cursor-pointer">
+        X
+      </button>
+    </div>
+  </div>
+
+  <script type="module">
+    /**
+     * VIDEO INTERFACE
+     * Layers: native camera preview -> transparent AR canvas -> HTML buttons.
+     * Recording draws camera + AR into a separate Full HD canvas and adds the microphone.
+     * Hands: MediaPipe, up to two. Voice: "interface" + command, recognised in the app
+     * (falls back to the browser's speech recognition if that can't load).
+     */
+
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('hudCanvas');
+    const screenCtx = canvas.getContext('2d');
+    let ctx = screenCtx; // temporarily swapped while drawing a recording frame
+    const cameraFrame = document.getElementById('cameraFrame');
+    const statsPanel = document.getElementById('statsPanel');
+    const voiceLabel = document.getElementById('voiceLabel');
+    const sourceVideo = document.getElementById('sourceVideo');
+    const photoUploadInput = document.getElementById('photoUploadInput');
+
+    const facingLabel = document.getElementById('facingLabel');
+    const zoomBadge = document.getElementById('zoomBadge');
+    const btnHudGrid = document.getElementById('btnHudGrid');
+    const btnVoice = document.getElementById('btnVoice');
+    const voiceDot = document.getElementById('voiceDot');
+    const quickCmdBar = document.getElementById('quickCmdBar');
+    const micDiagLabel = document.getElementById('micDiagLabel');
+    const hudToast = document.getElementById('hudToast');
+    const recLabel = document.getElementById('recLabel');
+    const recIndicator = document.getElementById('recIndicator');
+    const recordingResultBar = document.getElementById('recordingResultBar');
+    const downloadClipLink = document.getElementById('downloadClipLink');
+
+    const MAX_HANDS = 2;
+
+    // Anything that can point at, press and drag things: the touch pointer or a hand
+    function createGrabber(x, y) {
+      return {
+        x,
+        y,
+        visible: false,
+        pinching: false,
+        hoveredElement: null,
+        hoveredPanelId: null,
+        dragPanelId: null,
+        dragOffset: { x: 0, y: 0 }
+      };
+    }
+
+    const state = {
+      viewportW: window.innerWidth,
+      viewportH: window.innerHeight,
+      // Target stage rotation in degrees: 0, 90, -90, 180
+      stageRotation: 0,
+      sensorAngle: 0,
+      motionPermissionRequested: false,
+      // Logical stage dimensions (swapped when rotated ±90°)
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      cameraActive: false,
+      // Front camera by default for presenting to the phone
+      facingMode: 'user', // 'environment' | 'user'
+      // Samsung-style continuous & stepped zoom state
+      zoomLevel: 1.0,
+      minZoom: 1.0,
+      maxZoom: 5.0,
+      hwZoomSupported: false,
+      hwZoomMin: 1.0,
+      hwZoomMax: 1.0,
+      pinchZoomStartDist: null,
+      pinchZoomStartLevel: 1.0,
+      activeTouches: new Map(),
+      hudVisible: true,
+      panels: [],
+      nextPanelId: 1,
+      // Touch / mouse pointer
+      pointer: createGrabber(window.innerWidth * 0.5, window.innerHeight * 0.45),
+      activePointerId: null,
+      // Tracked hands (up to MAX_HANDS), each pinching and dragging independently
+      hands: [],
+      lastActionPinchTime: {},
+      handTrackingReady: false,
+      detectMs: 0,
+      nextDetectTime: 0,
+      detectCount: 0,
+      renderCount: 0,
+      voiceActive: false,
+      voiceStarting: false,
+      voiceEngine: null, // 'offline' | 'browser'
+      voiceSession: 0,
+      stopOfflineVoice: null,
+      record: null,
+      clip: null,
+      recognition: null,
+      isRecording: false,
+      recordingBusy: false,
+      mediaRecorder: null,
+      startTime: performance.now(),
+      toastTimer: null
+    };
+
+    function showToast(message) {
+      hudToast.querySelector('div').textContent = message;
+      hudToast.classList.remove('opacity-0');
+      hudToast.classList.add('opacity-100');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        hudToast.classList.remove('opacity-100');
+        hudToast.classList.add('opacity-0');
+      }, 1600);
+    }
+
+    // --- Normalize Angle to [-90, 0, 90, 180] ---
+    function normalizeAngle(deg) {
+      let a = ((deg % 360) + 360) % 360;
+      if (a === 270) return -90;
+      if (a > 135 && a <= 225) return 180;
+      if (a > 45 && a <= 135) return 90;
+      if (a > 225 && a < 315) return -90;
+      return 0;
+    }
+
+    // --- Convert Screen Client Coordinates to Rotated Stage Local Coordinates ---
+    function clientToStagePoint(clientX, clientY) {
+      const cx = state.viewportW * 0.5;
+      const cy = state.viewportH * 0.5;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const rad = (-state.stageRotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+
+      const localX = dx * cos - dy * sin + state.width * 0.5;
+      const localY = dx * sin + dy * cos + state.height * 0.5;
+      return { x: localX, y: localY };
+    }
+
+    // --- Apply Stage Dimensions & 90° Rotation ---
+    function applyStageLayout() {
+      state.viewportW = window.innerWidth;
+      state.viewportH = window.innerHeight;
+
+      // Subtract any rotation the phone's own auto-rotate already applied, so we never rotate twice
+      const screenAngle = (screen.orientation && screen.orientation.angle) || 0;
+      const combinedAngle = normalizeAngle(state.sensorAngle - screenAngle);
+      const changed = state.stageRotation !== combinedAngle;
+      state.stageRotation = combinedAngle;
+
+      const isQuarterTurn = Math.abs(state.stageRotation) === 90;
+      state.width = isQuarterTurn ? state.viewportH : state.viewportW;
+      state.height = isQuarterTurn ? state.viewportW : state.viewportH;
+
+      stage.style.width = `${state.width}px`;
+      stage.style.height = `${state.height}px`;
+      stage.style.transform = `translate(-50%, -50%) rotate(${state.stageRotation}deg)`;
+
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      screenCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+      state.panels.forEach(clampPanel);
+
+      if (changed) {
+        showToast(`ORIENTATION: ${state.stageRotation}°`);
+      }
+    }
+
+    // --- Physical Phone Tilt Detection (Works Even When OS Screen Rotation Is Locked) ---
+    function handleDeviceOrientation(event) {
+      const beta = event.beta;   // Front-to-back tilt (-180 to 180)
+      const gamma = event.gamma; // Left-to-right tilt (-90 to 90)
+      if (typeof beta !== 'number' || typeof gamma !== 'number') return;
+
+      // Only evaluate when phone is held upright enough (not lying completely flat on a table)
+      const uprightness = Math.max(Math.abs(beta), Math.abs(gamma));
+      if (uprightness < 24) return;
+
+      let nextSensorAngle = state.sensorAngle;
+      const enterThreshold = 42;
+      const exitThreshold = 26;
+
+      if (Math.abs(gamma) > enterThreshold && Math.abs(gamma) > Math.abs(beta) + 8) {
+        // Turned 90° sideways: counter-rotate UI so user reading the sideways phone sees it upright
+        nextSensorAngle = gamma > 0 ? -90 : 90;
+      } else if (Math.abs(beta) > enterThreshold && Math.abs(gamma) < exitThreshold) {
+        nextSensorAngle = beta < -35 ? 180 : 0;
+      }
+
+      if (nextSensorAngle !== state.sensorAngle) {
+        state.sensorAngle = nextSensorAngle;
+        applyStageLayout();
+      }
+    }
+
+    async function ensureMotionSensorPermission() {
+      if (state.motionPermissionRequested) return;
+      state.motionPermissionRequested = true;
+
+      if (
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function'
+      ) {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res === 'granted') {
+            window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Standard orientation listener + accelerometer listener
+    window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    window.addEventListener('resize', applyStageLayout);
+    const onScreenRotated = () => setTimeout(applyStageLayout, 120);
+    window.addEventListener('orientationchange', onScreenRotated);
+    if (screen.orientation) screen.orientation.addEventListener('change', onScreenRotated);
+
+    // Keep the screen awake while the interface is open
+    async function keepScreenAwake() {
+      try {
+        if (navigator.wakeLock && document.visibilityState === 'visible') {
+          await navigator.wakeLock.request('screen');
+        }
+      } catch (_) {}
+    }
+    document.addEventListener('visibilitychange', keepScreenAwake);
+    window.addEventListener('pointerdown', keepScreenAwake, { once: true });
+    keepScreenAwake();
+
+    // --- High-Detail Renders of User's Two Uploaded Geometric Sigils ---
+    function createSigil1ArtworkDataUrl() {
+      const w = 420;
+      const h = 540;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const c = off.getContext('2d');
+
+      // Deep dark obsidian radial background
+      const bg = c.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, h * 0.62);
+      bg.addColorStop(0, '#171b24');
+      bg.addColorStop(0.65, '#0d1016');
+      bg.addColorStop(1, '#07090d');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, w, h);
+
+      // Subtle background circuit lines & bokeh particles
+      c.save();
+      c.strokeStyle = 'rgba(255, 140, 36, 0.16)';
+      c.lineWidth = 1.2;
+      const traces = [
+        [[18, 95], [68, 95], [95, 122]],
+        [[402, 110], [348, 110], [322, 136]],
+        [[22, 410], [82, 410], [108, 384]],
+        [[398, 425], [336, 425], [312, 398]]
+      ];
+      for (const path of traces) {
+        c.beginPath();
+        c.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length; i++) c.lineTo(path[i][0], path[i][1]);
+        c.stroke();
+      }
+      c.restore();
+
+      const cx = w * 0.5;
+      const cy = h * 0.49;
+
+      // Dual outer semicircular arcs (brushed silver outer + molten amber inner)
+      c.save();
+      c.shadowColor = '#ff8c24';
+      c.shadowBlur = 18;
+      c.strokeStyle = '#e6e8ec';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(cx, cy, 146, Math.PI * 0.68, Math.PI * 1.32);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, 146, -Math.PI * 0.32, Math.PI * 0.32);
+      c.stroke();
+
+      c.strokeStyle = '#ff982e';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(cx, cy, 136, Math.PI * 0.70, Math.PI * 1.30);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, 136, -Math.PI * 0.30, Math.PI * 0.30);
+      c.stroke();
+      c.restore();
+
+      // Helper to stroke glowing double-bevel amber-gold lines
+      function drawAmberBeam(pts, width = 3.2, color = '#ffb347') {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 16;
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.stroke();
+
+        c.shadowBlur = 0;
+        c.strokeStyle = '#fff3d6';
+        c.lineWidth = Math.max(1, width * 0.34);
+        c.stroke();
+        c.restore();
+      }
+
+      // Central silver-white apex peak & inner amber triangle
+      drawAmberBeam([[124, 195], [cx, 108], [296, 195]], 4.2, '#e6e8ec');
+      drawAmberBeam([[178, 178], [cx, 134], [242, 178], [178, 178]], 2.8, '#ff9933');
+
+      // Twin top "M" peaks
+      drawAmberBeam([[96, 114], [112, 66], [126, 98], [140, 66], [156, 114]], 3.6, '#ffb347');
+      drawAmberBeam([[264, 114], [280, 66], [294, 98], [308, 66], [324, 114]], 3.6, '#ffb347');
+
+      // Left & right main vertical pillars + diagonal X-crossbeams
+      drawAmberBeam([[126, 98], [116, 405]], 3.6, '#ffb347');
+      drawAmberBeam([[294, 98], [304, 405]], 3.6, '#ffb347');
+      drawAmberBeam([[126, 178], [294, 178]], 3.2, '#ffb347');
+      drawAmberBeam([[124, 180], [304, 405]], 3.4, '#ffb347');
+      drawAmberBeam([[296, 180], [116, 405]], 3.4, '#ffb347');
+
+      // Curved central stem & silver D/C arcs
+      c.save();
+      c.strokeStyle = '#e6e8ec';
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.arc(146, 266, 22, -Math.PI * 0.5, Math.PI * 0.5);
+      c.stroke();
+      c.beginPath();
+      c.arc(278, 266, 22, Math.PI * 0.5, Math.PI * 1.5);
+      c.stroke();
+      c.beginPath();
+      c.arc(204, 336, 26, 0, Math.PI);
+      c.stroke();
+      c.restore();
+
+      // Central vertical flowing conduit
+      c.save();
+      c.shadowColor = '#ff8c24';
+      c.shadowBlur = 14;
+      c.strokeStyle = '#ffb347';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(cx, 262);
+      c.quadraticCurveTo(cx + 12, 330, cx - 4, 396);
+      c.stroke();
+      c.restore();
+
+      // Three bottom "W" chevrons
+      drawAmberBeam([[80, 412], [100, 464], [116, 430], [132, 464], [152, 412]], 3.6, '#ffb347');
+      drawAmberBeam([[168, 376], [188, 428], [204, 394], [220, 428], [240, 376]], 3.6, '#ffb347');
+      drawAmberBeam([[268, 412], [288, 464], [304, 430], [320, 464], [340, 412]], 3.6, '#ffb347');
+
+      // Warm golden optical flare on upper-right crossbeam
+      const flare = c.createRadialGradient(294, 178, 1, 294, 178, 34);
+      flare.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
+      flare.addColorStop(0.3, 'rgba(255, 179, 71, 0.55)');
+      flare.addColorStop(1, 'rgba(255, 140, 36, 0)');
+      c.fillStyle = flare;
+      c.beginPath();
+      c.arc(294, 178, 34, 0, Math.PI * 2);
+      c.fill();
+
+      return off.toDataURL('image/png');
+    }
+
+    function createSigil2ArtworkDataUrl() {
+      const w = 420;
+      const h = 540;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const c = off.getContext('2d');
+
+      // Deep dark obsidian radial background
+      const bg = c.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, h * 0.62);
+      bg.addColorStop(0, '#161a22');
+      bg.addColorStop(0.65, '#0c0f14');
+      bg.addColorStop(1, '#07080c');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, w, h);
+
+      // Subtle background circuit lines
+      c.save();
+      c.strokeStyle = 'rgba(255, 140, 36, 0.16)';
+      c.lineWidth = 1.2;
+      const traces = [
+        [[24, 175], [76, 175], [102, 202]],
+        [[396, 130], [342, 130], [318, 156]],
+        [[20, 395], [84, 395], [108, 368]],
+        [[400, 412], [338, 412], [312, 386]]
+      ];
+      for (const path of traces) {
+        c.beginPath();
+        c.moveTo(path[0][0], path[0][1]);
+        for (let i = 1; i < path.length; i++) c.lineTo(path[i][0], path[i][1]);
+        c.stroke();
+      }
+      c.restore();
+
+      const cx = w * 0.5;
+
+      function drawGoldBeam(pts, width = 3.6) {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 16;
+        c.strokeStyle = '#ffb347';
+        c.lineWidth = width;
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.stroke();
+
+        c.shadowBlur = 0;
+        c.strokeStyle = '#fff2d2';
+        c.lineWidth = Math.max(1, width * 0.34);
+        c.stroke();
+        c.restore();
+      }
+
+      // Top horizontal bar
+      drawGoldBeam([[96, 86], [324, 86]], 4.0);
+
+      // Twin spiral coils (top-left & top-right)
+      function drawSpiralCoil(sx, sy, dir) {
+        c.save();
+        c.shadowColor = '#ff8c24';
+        c.shadowBlur = 14;
+        c.strokeStyle = '#ffb347';
+        c.lineWidth = 3.0;
+        c.beginPath();
+        const turns = 2.6;
+        const maxR = 23;
+        for (let a = 0; a <= Math.PI * 2 * turns; a += 0.14) {
+          const r = (a / (Math.PI * 2 * turns)) * maxR;
+          const px = sx + Math.cos(a * dir) * r;
+          const py = sy + Math.sin(a * dir) * r;
+          if (a === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.stroke();
+        c.restore();
+      }
+
+      drawSpiralCoil(116, 146, 1);
+      drawSpiralCoil(304, 146, -1);
+
+      // Outer vertical pillars dropping from the spiral coils
+      drawGoldBeam([[116, 169], [116, 456]], 3.8);
+      drawGoldBeam([[304, 169], [304, 456]], 3.8);
+
+      // Upper "N" glyph & stepped central vertical axis
+      drawGoldBeam([[188, 174], [188, 118], [210, 152], [210, 118]], 3.6);
+      drawGoldBeam([[210, 152], [210, 232], [236, 254], [236, 198]], 3.6);
+      drawGoldBeam([[210, 232], [210, 444]], 3.8);
+
+      // Outer V-chevron & inner W-chevron
+      drawGoldBeam([[116, 169], [210, 444], [304, 169]], 3.8);
+      drawGoldBeam([[116, 169], [186, 374], [210, 326], [234, 374], [304, 169]], 3.4);
+
+      // Warm golden optical flare on right spiral junction
+      const flare = c.createRadialGradient(304, 169, 1, 304, 169, 34);
+      flare.addColorStop(0, 'rgba(255, 250, 230, 0.95)');
+      flare.addColorStop(0.32, 'rgba(255, 179, 71, 0.55)');
+      flare.addColorStop(1, 'rgba(255, 140, 36, 0)');
+      c.fillStyle = flare;
+      c.beginPath();
+      c.arc(304, 169, 34, 0, Math.PI * 2);
+      c.fill();
+
+      return off.toDataURL('image/png');
+    }
+
+    const SIGIL_ARTWORKS = [
+      { title: 'SIGIL 01', getUrl: createSigil1ArtworkDataUrl },
+      { title: 'SIGIL 02', getUrl: createSigil2ArtworkDataUrl }
+    ];
+
+    // --- Create Floating Panel ---
+    function createPanel(options = {}) {
+      const id = state.nextPanelId++;
+      const shortSide = Math.min(state.width, state.height);
+      const w = options.w || Math.round(Math.max(136, Math.min(188, shortSide * 0.39)));
+      const h = options.h || Math.round(w * 1.24);
+
+      const maxX = Math.max(16, state.width - w - 16);
+      const maxY = Math.max(16, state.height - h - 122);
+
+      const defaultX = 16 + ((id * 57) % Math.max(28, maxX - 16));
+      const defaultY = 16 + ((id * 43) % Math.max(28, maxY - 16));
+
+      const sigilSpec = SIGIL_ARTWORKS[(id - 1) % SIGIL_ARTWORKS.length];
+      const img = new Image();
+      img.src = options.dataUrl || sigilSpec.getUrl();
+
+      const panel = {
+        id,
+        title: options.title || sigilSpec.title,
+        x: typeof options.x === 'number' ? options.x : defaultX,
+        y: typeof options.y === 'number' ? options.y : defaultY,
+        w,
+        h,
+        img,
+        isPhoto: Boolean(options.isPhoto),
+        sprites: {},
+        floatPhase: Math.random() * Math.PI * 2
+      };
+
+      img.addEventListener('load', () => {
+        if (panel.isPhoto) {
+          // Shape the panel to the photo so it isn't stretched
+          const aspect = Math.max(0.6, Math.min(1.8, img.naturalWidth / img.naturalHeight));
+          if (aspect > 1) panel.w = Math.round(panel.w * 1.3);
+          panel.h = Math.round((panel.w - 14) / aspect) + 27;
+          clampPanel(panel);
+        }
+        panel.sprites = {};
+      });
+
+      state.panels.push(panel);
+      clampPanel(panel);
+      return panel;
+    }
+
+    function spawnInitialPanels() {
+      state.panels = [];
+      state.nextPanelId = 1;
+      const shortSide = Math.min(state.width, state.height);
+      const w = Math.round(Math.max(134, Math.min(182, shortSide * 0.38)));
+      const h = Math.round(w * 1.24);
+
+      createPanel({
+        title: 'SIGIL 01',
+        dataUrl: createSigil1ArtworkDataUrl(),
+        x: 16,
+        y: 18,
+        w,
+        h
+      });
+      createPanel({
+        title: 'SIGIL 02',
+        dataUrl: createSigil2ArtworkDataUrl(),
+        x: Math.max(16, state.width - w - 16),
+        y: 18,
+        w,
+        h
+      });
+    }
+
+    // --- Samsung-Style Zoom Setter (Hardware Track Zoom + Smooth Digital Fallback) ---
+    let activeStream = null;
+    let activeVideoTrack = null;
+
+    function updateZoomPillUI() {
+      zoomBadge.textContent = `${state.zoomLevel.toFixed(1)}x`;
+      document.querySelectorAll('.zoom-pill').forEach(btn => {
+        const preset = parseFloat(btn.dataset.zoomPreset || '1');
+        const isActive = Math.abs(state.zoomLevel - preset) < 0.18;
+        btn.classList.toggle('active-toggle', isActive);
+        // Only offer zoom levels this camera can really do (0.6x needs an ultra-wide lens)
+        btn.style.display = preset >= state.minZoom - 0.001 ? '' : 'none';
+      });
+    }
+
+    async function setCameraZoom(targetZoom) {
+      const clamped = Math.max(state.minZoom, Math.min(state.maxZoom, Math.round(targetZoom * 10) / 10));
+      state.zoomLevel = clamped;
+      updateZoomPillUI();
+
+      // If the phone's hardware lens supports zoom (including ultra-wide < 1.0x), apply it directly
+      if (activeVideoTrack && state.hwZoomSupported) {
+        const hwTarget = Math.max(state.hwZoomMin, Math.min(state.hwZoomMax, clamped));
+        try {
+          await activeVideoTrack.applyConstraints({
+            advanced: [{ zoom: hwTarget }]
+          });
+        } catch (_) {}
+      }
+    }
+
+    // --- Wide Field-of-View Camera Setup (Zoomed Out Like Native Phone Camera) ---
+    async function initCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+        activeVideoTrack = null;
+      }
+      state.hands = [];
+      syncHoverHighlights();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false;
+        return;
+      }
+
+      try {
+        // Request full 16:9 wide sensor resolution without zoomed-in aspect cropping
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30 }
+          }
+        });
+
+        activeStream = stream;
+        activeVideoTrack = stream.getVideoTracks()[0] || null;
+        state.hwZoomSupported = false;
+        state.hwZoomMin = 1.0;
+        state.hwZoomMax = 1.0;
+        state.minZoom = 1.0;
+        state.maxZoom = 5.0;
+
+        // Inspect hardware zoom capabilities (Samsung ultra-wide lenses often expose zoom.min = 0.5 or 0.6)
+        if (activeVideoTrack && typeof activeVideoTrack.getCapabilities === 'function') {
+          try {
+            const caps = activeVideoTrack.getCapabilities();
+            if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+              state.hwZoomSupported = true;
+              state.hwZoomMin = caps.zoom.min;
+              state.hwZoomMax = Math.min(8.0, caps.zoom.max);
+              state.minZoom = Math.min(1.0, caps.zoom.min);
+              state.maxZoom = Math.max(4.0, Math.min(8.0, caps.zoom.max));
+
+              // Start zoomed out at 1.0x (or wide minimum if > 1.0) instead of cropped-in
+              const initialHwZoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, 1.0));
+              await activeVideoTrack.applyConstraints({
+                advanced: [{ zoom: initialHwZoom }]
+              });
+            }
+          } catch (_) {}
+        }
+
+        state.zoomLevel = 1.0;
+        updateZoomPillUI();
+
+        sourceVideo.srcObject = stream;
+        await sourceVideo.play();
+        state.cameraActive = true;
+      } catch (err) {
+        console.warn('Camera fallback active:', err);
+        state.cameraActive = false;
+      }
+    }
+
+    // --- Size of the camera picture on screen (shared by drawing and hand mapping) ---
+    function getVideoLayout() {
+      const rawW = sourceVideo.videoWidth || 1920;
+      const rawH = sourceVideo.videoHeight || 1080;
+
+      const isStageQuarterTurn = Math.abs(state.stageRotation) === 90;
+      const effectiveW = isStageQuarterTurn ? rawH : rawW;
+      const effectiveH = isStageQuarterTurn ? rawW : rawH;
+
+      // Contain-fit displays the full wide-angle sensor frame without excessive edge cropping
+      const baseScale = Math.min(state.width / effectiveW, state.height / effectiveH);
+
+      // Compute residual digital zoom multiplier if hardware lens doesn't cover the requested zoom
+      let digitalZoom = state.zoomLevel;
+      if (state.hwZoomSupported) {
+        const appliedHw = Math.max(state.hwZoomMin, Math.min(state.hwZoomMax, state.zoomLevel));
+        digitalZoom = state.zoomLevel / appliedHw;
+      }
+
+      return {
+        drawW: rawW * baseScale * digitalZoom,
+        drawH: rawH * baseScale * digitalZoom,
+        // The viewfinder window (screen-aligned): the picture at 1x. Zooming magnifies inside it.
+        frameW: Math.min(rawW * baseScale, state.viewportW),
+        frameH: Math.min(rawH * baseScale, state.viewportH)
+      };
+    }
+
+    // The viewfinder window in stage coordinates. This is exactly what gets recorded.
+    function getFrameRect() {
+      if (!state.cameraActive) return { x: 0, y: 0, w: state.width, h: state.height };
+      const { frameW, frameH } = getVideoLayout();
+      const isQuarterTurn = Math.abs(state.stageRotation) === 90;
+      const w = isQuarterTurn ? frameH : frameW;
+      const h = isQuarterTurn ? frameW : frameH;
+      return { x: (state.width - w) * 0.5, y: (state.height - h) * 0.5, w, h };
+    }
+
+    // Panels stay inside the recorded picture and above the buttons
+    function clampPanel(panel) {
+      const frame = getFrameRect();
+      const right = frame.x + frame.w - 8;
+      const bottom = Math.min(frame.y + frame.h - 8, state.height - 114);
+      panel.x = Math.max(frame.x + 8, Math.min(right - panel.w, panel.x));
+      panel.y = Math.max(frame.y + 8, Math.min(bottom - panel.h, panel.y));
+    }
+
+    // --- Position the native preview (only touches the DOM when something changed) ---
+    let videoLayoutKey = '';
+
+    function syncVideoLayout() {
+      if (!state.cameraActive) {
+        if (videoLayoutKey) cameraFrame.style.display = 'none';
+        videoLayoutKey = '';
+        return;
+      }
+      const { drawW, drawH, frameW, frameH } = getVideoLayout();
+      const mirrorX = state.facingMode === 'user' ? -1 : 1;
+      const key = [drawW, drawH, frameW, frameH, mirrorX, state.stageRotation].join();
+      if (key === videoLayoutKey) return;
+      videoLayoutKey = key;
+
+      Object.assign(cameraFrame.style, {
+        display: 'block',
+        width: `${frameW}px`,
+        height: `${frameH}px`,
+        // Counter-rotate so the video stays aligned with the screen inside the rotated stage
+        transform: `translate(-50%, -50%) rotate(${-state.stageRotation}deg)`
+      });
+      Object.assign(sourceVideo.style, {
+        width: `${drawW}px`,
+        height: `${drawH}px`,
+        transform: `translate(-50%, -50%) scaleX(${mirrorX})`
+      });
+      state.panels.forEach(clampPanel);
+    }
+
+    function drawCameraInto(context) {
+      const { drawW, drawH } = getVideoLayout();
+      context.save();
+      context.translate(state.width * 0.5, state.height * 0.5);
+      context.rotate((-state.stageRotation * Math.PI) / 180);
+      // Only mirror horizontally when using the front selfie camera; rear camera is un-mirrored
+      context.scale(state.facingMode === 'user' ? -1 : 1, 1);
+      context.drawImage(sourceVideo, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      context.restore();
+    }
+
+    // Shown when camera permission isn't granted
+    function drawFallbackBackground(now) {
+      const t = (now - state.startTime) * 0.001;
+      const bgGrad = ctx.createLinearGradient(0, 0, state.width, state.height);
+      bgGrad.addColorStop(0, '#090a0e');
+      bgGrad.addColorStop(0.5, '#13161e');
+      bgGrad.addColorStop(1, '#0b0c10');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      const radius = (Math.min(state.width, state.height) * 0.24 + Math.sin(t * 1.5) * 4) * state.zoomLevel;
+      ctx.strokeStyle = 'rgba(255, 140, 36, 0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(state.width * 0.5, state.height * 0.46, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // --- MediaPipe HandLandmarker with Zero-Lag 1:1 Tracking & Velocity Lead ---
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+
+    async function initHandTracking() {
+      if (!state.cameraActive) return;
+
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+        const { HandLandmarker, FilesetResolver } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: MAX_HANDS,
+          minHandDetectionConfidence: 0.42,
+          minHandPresenceConfidence: 0.42,
+          minTrackingConfidence: 0.42
+        });
+
+        state.handTrackingReady = true;
+      } catch (err) {
+        console.warn('Hand tracking unavailable, touch/mouse active:', err);
+        state.handTrackingReady = false;
+      }
+    }
+
+    // Map a point in the camera frame to where that pixel is actually drawn on the stage
+    function mapNormalizedPointToStage(normX, normY) {
+      const { drawW, drawH } = getVideoLayout();
+      const mirrorX = state.facingMode === 'user' ? -1 : 1;
+      // The video stays aligned with the screen, so work in screen space, then convert
+      return clientToStagePoint(
+        state.viewportW * 0.5 + (normX - 0.5) * drawW * mirrorX,
+        state.viewportH * 0.5 + (normY - 0.5) * drawH
+      );
+    }
+
+    function pinchPoint(lm) {
+      // Midpoint between thumb & index tip for natural pinch targeting
+      return mapNormalizedPointToStage((lm[8].x + lm[4].x) * 0.5, (lm[8].y + lm[4].y) * 0.5);
+    }
+
+    // One Euro filter: steady when the hand is still, immediate when it moves fast
+    function createSmoother(minCutoff = 1.6, beta = 0.015) {
+      let value = null;
+      let speed = 0;
+      let time = 0;
+      const alpha = (cutoff, dt) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
+      return (next, now) => {
+        if (value === null) {
+          value = next;
+          time = now;
+          return value;
+        }
+        const dt = Math.max(0.001, (now - time) / 1000);
+        time = now;
+        speed += alpha(1, dt) * ((next - value) / dt - speed);
+        value += alpha(minCutoff + beta * Math.abs(speed), dt) * (next - value);
+        return value;
+      };
+    }
+
+    // Thumb-to-index gap relative to the size of the hand, so it works near or far
+    function pinchRatio(lm) {
+      const videoW = sourceVideo.videoWidth || 1;
+      const videoH = sourceVideo.videoHeight || 1;
+      const span = (a, b) => Math.hypot((lm[a].x - lm[b].x) * videoW, (lm[a].y - lm[b].y) * videoH);
+      const handSize = Math.max(span(0, 9), span(5, 17) * 1.4); // palm length or width
+      return handSize > 0 ? span(4, 8) / handSize : 1;
+    }
+
+    const PINCH_GRAB = 0.28;
+    const PINCH_RELEASE = 0.42;
+    const PINCH_RELEASE_DRAGGING = 0.55;
+
+    function createHand(lm, now) {
+      const start = pinchPoint(lm);
+      return Object.assign(createGrabber(start.x, start.y), {
+        visible: true,
+        target: start,
+        smoothX: createSmoother(),
+        smoothY: createSmoother(),
+        points: lm.map(p => mapNormalizedPointToStage(p.x, p.y)),
+        targetPoints: [],
+        openSince: null,
+        lastSeen: now,
+        landmarks: lm
+      });
+    }
+
+    function processHandFrame(now) {
+      if (!state.handTrackingReady || !handLandmarker || !state.cameraActive) return;
+      if (sourceVideo.readyState < 2 || now < state.nextDetectTime) return;
+      if (sourceVideo.currentTime === lastVideoTime) return;
+
+      lastVideoTime = sourceVideo.currentTime;
+      const startedAt = performance.now();
+      const results = handLandmarker.detectForVideo(sourceVideo, now);
+      state.detectMs = state.detectMs * 0.9 + (performance.now() - startedAt) * 0.1;
+      // On a slow phone, detect less often so the picture and panels keep moving smoothly
+      state.nextDetectTime = state.detectMs > 22 ? now + state.detectMs * 1.6 : 0;
+      state.detectCount += 1;
+
+      const detections = (results.landmarks || []).slice(0, MAX_HANDS);
+
+      // MediaPipe doesn't keep hands in a stable order, so match each one to the
+      // tracked hand whose wrist was closest in the previous frames
+      const pairs = [];
+      for (const hand of state.hands) {
+        detections.forEach((lm, index) => {
+          const distance = Math.hypot(lm[0].x - hand.landmarks[0].x, lm[0].y - hand.landmarks[0].y);
+          if (distance < 0.45) pairs.push({ hand, index, distance });
+        });
+      }
+      pairs.sort((a, b) => a.distance - b.distance);
+
+      const matched = new Map(); // detection index -> hand
+      const usedHands = new Set();
+      for (const { hand, index } of pairs) {
+        if (matched.has(index) || usedHands.has(hand)) continue;
+        matched.set(index, hand);
+        usedHands.add(hand);
+      }
+
+      detections.forEach((lm, index) => {
+        let hand = matched.get(index);
+        if (!hand) {
+          if (state.hands.length >= MAX_HANDS) {
+            const stale = state.hands.find(h => !usedHands.has(h));
+            state.hands = state.hands.filter(h => h !== stale);
+          }
+          hand = createHand(lm, now);
+          state.hands.push(hand);
+          usedHands.add(hand);
+        }
+        updateHand(hand, lm, now);
+      });
+
+      // Drop hands that have been out of view; this also releases anything they held
+      state.hands = state.hands.filter(h => now - h.lastSeen <= 240);
+      syncHoverHighlights();
+    }
+
+    // Runs once per detection: where the hand is and whether it is pinching
+    function updateHand(hand, lm, now) {
+      hand.landmarks = lm;
+      hand.lastSeen = now;
+
+      const raw = pinchPoint(lm);
+      hand.target = { x: hand.smoothX(raw.x, now), y: hand.smoothY(raw.y, now) };
+      hand.targetPoints = lm.map(p => mapNormalizedPointToStage(p.x, p.y));
+
+      // Update hover highlight over HUD buttons and panels in real time
+      updateHoverState(hand, hand.target);
+
+      const ratio = pinchRatio(lm);
+      if (!hand.pinching) {
+        // Instant 1-frame trigger so air-pinching buttons & panels feels immediate
+        if (ratio < PINCH_GRAB) {
+          hand.pinching = true;
+          hand.openSince = null;
+          hand.x = hand.target.x;
+          hand.y = hand.target.y;
+          onHandPinchStart(hand, now);
+        }
+      } else if (ratio > (hand.dragPanelId !== null ? PINCH_RELEASE_DRAGGING : PINCH_RELEASE)) {
+        // Fingers must stay open briefly, so a single bad frame doesn't drop the panel
+        if (hand.openSince === null) hand.openSince = now;
+        if (now - hand.openSince >= (hand.dragPanelId !== null ? 180 : 90)) {
+          hand.pinching = false;
+          hand.dragPanelId = null;
+        }
+      } else {
+        hand.openSince = null;
+      }
+    }
+
+    // Runs every screen frame: glide between detections so motion looks continuous
+    function animateHands(dt) {
+      const k = 1 - Math.exp(-dt / 28);
+      const glide = (from, to) => {
+        from.x += (to.x - from.x) * k;
+        from.y += (to.y - from.y) * k;
+      };
+      for (const hand of state.hands) {
+        glide(hand, hand.target);
+        hand.points.forEach((pt, i) => glide(pt, hand.targetPoints[i]));
+        dragHeldPanel(hand);
+      }
+    }
+
+    // --- Panel & Button Hit Testing (Supports Both Touch & AR Hand Pinch Clicks) ---
+    function isPanelHeld(panelId) {
+      return state.pointer.dragPanelId === panelId || state.hands.some(h => h.dragPanelId === panelId);
+    }
+
+    function findPanelAt(x, y, pad = 12, skipHeld = false) {
+      for (let i = state.panels.length - 1; i >= 0; i--) {
+        const p = state.panels[i];
+        if (skipHeld && isPanelHeld(p.id)) continue;
+        if (
+          x >= p.x - pad &&
+          x <= p.x + p.w + pad &&
+          y >= p.y - pad &&
+          y <= p.y + p.h + pad
+        ) {
+          return p;
+        }
+      }
+      return null;
+    }
+
+    function findHudActionAtStagePoint(stageX, stageY) {
+      // Convert stage point back to client coordinates to check button bounding rects
+      const rad = (state.stageRotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const lx = stageX - state.width * 0.5;
+      const ly = stageY - state.height * 0.5;
+      const clientX = lx * cos - ly * sin + state.viewportW * 0.5;
+      const clientY = lx * sin + ly * cos + state.viewportH * 0.5;
+
+      // Generous hit padding (10px) so air-pinching buttons in AR is effortless
+      const hitPad = 10;
+      const buttons = document.querySelectorAll('[data-hud-action]');
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue; // hidden buttons can't be pressed
+        if (
+          clientX >= rect.left - hitPad &&
+          clientX <= rect.right + hitPad &&
+          clientY >= rect.top - hitPad &&
+          clientY <= rect.bottom + hitPad
+        ) {
+          return { action: btn.dataset.hudAction, element: btn };
+        }
+      }
+      return null;
+    }
+
+    function updateHoverState(grabber, point = grabber) {
+      const hitAction = findHudActionAtStagePoint(point.x, point.y);
+      grabber.hoveredElement = hitAction ? hitAction.element : null;
+      const panel = hitAction ? null : findPanelAt(point.x, point.y, 8);
+      grabber.hoveredPanelId = panel ? panel.id : null;
+    }
+
+    function syncHoverHighlights() {
+      const hovered = new Set([state.pointer, ...state.hands].map(g => g.hoveredElement));
+      document.querySelectorAll('[data-hud-action]').forEach(el => {
+        el.classList.toggle('hud-hovered', hovered.has(el));
+      });
+    }
+
+    function grabPanel(grabber, panel) {
+      state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+      grabber.dragPanelId = panel.id;
+      grabber.dragOffset.x = grabber.x - panel.x;
+      grabber.dragOffset.y = grabber.y - panel.y;
+    }
+
+    function onHandPinchStart(hand, now) {
+      // 1. Check if pinching over an AR HUD button first
+      const hitAction = findHudActionAtStagePoint(hand.x, hand.y);
+      // Debounced per button, so both hands can press different buttons at once
+      if (hitAction && now - (state.lastActionPinchTime[hitAction.action] || 0) > 320) {
+        state.lastActionPinchTime[hitAction.action] = now;
+        hitAction.element.classList.add('hud-pressed');
+        triggerHudAction(hitAction.action);
+        setTimeout(() => hitAction.element.classList.remove('hud-pressed'), 200);
+        return;
+      }
+
+      // 2. Otherwise check if pinching a floating sigil panel the other hand isn't holding
+      const panel = findPanelAt(hand.x, hand.y, 14, true);
+      if (panel) grabPanel(hand, panel);
+    }
+
+    function dragHeldPanel(grabber) {
+      if (grabber.dragPanelId === null) return;
+      const panel = state.panels.find(p => p.id === grabber.dragPanelId);
+      if (!panel) return;
+
+      // 1:1 immediate position lock with zero lag
+      const nextX = grabber.x - grabber.dragOffset.x;
+      const nextY = grabber.y - grabber.dragOffset.y;
+      panel.x = nextX;
+      panel.y = nextY;
+      clampPanel(panel);
+    }
+
+    function releasePointerDrag() {
+      state.pointer.dragPanelId = null;
+      state.activePointerId = null;
+    }
+
+    // Used when panels are removed or rebuilt, since new panels can reuse old ids
+    function releaseAllPanels() {
+      releasePointerDrag();
+      for (const hand of state.hands) hand.dragPanelId = null;
+    }
+
+    // --- Samsung-Style Two-Finger Pinch-to-Zoom on Screen ---
+    canvas.addEventListener('touchstart', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      if (state.activeTouches.size === 2) {
+        // Cancel any single-finger panel drag and start two-finger camera zoom
+        releasePointerDrag();
+        const pts = Array.from(state.activeTouches.values());
+        state.pinchZoomStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        state.pinchZoomStartLevel = state.zoomLevel;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (state.activeTouches.has(t.identifier)) {
+          state.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+        }
+      }
+      if (state.activeTouches.size === 2 && state.pinchZoomStartDist > 10) {
+        const pts = Array.from(state.activeTouches.values());
+        const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const ratio = currentDist / state.pinchZoomStartDist;
+        setCameraZoom(state.pinchZoomStartLevel * ratio);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.delete(t.identifier);
+      }
+      if (state.activeTouches.size < 2) {
+        state.pinchZoomStartDist = null;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchcancel', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        state.activeTouches.delete(t.identifier);
+      }
+      state.pinchZoomStartDist = null;
+    }, { passive: true });
+
+    // Mouse wheel zoom support for desktop preview testing
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setCameraZoom(state.zoomLevel + delta);
+    }, { passive: false });
+
+    // --- Pointer Events on Canvas for Fast 1:1 Panel Dragging ---
+    canvas.addEventListener('pointerdown', (e) => {
+      ensureMotionSensorPermission();
+      if (state.activeTouches.size >= 2) return;
+
+      const pointer = state.pointer;
+      const pt = clientToStagePoint(e.clientX, e.clientY);
+      pointer.x = pt.x;
+      pointer.y = pt.y;
+      pointer.visible = true;
+      pointer.pinching = true;
+
+      const panel = findPanelAt(pt.x, pt.y, 14, true);
+      if (panel) {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        state.activePointerId = e.pointerId;
+        grabPanel(pointer, panel);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.activeTouches.size >= 2) return;
+
+      const pointer = state.pointer;
+      const pt = clientToStagePoint(e.clientX, e.clientY);
+      pointer.x = pt.x;
+      pointer.y = pt.y;
+      pointer.visible = true;
+
+      updateHoverState(pointer);
+      syncHoverHighlights();
+      dragHeldPanel(pointer);
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.activePointerId !== null) {
+        try {
+          canvas.releasePointerCapture(state.activePointerId);
+        } catch (_) {}
+      }
+      state.pointer.pinching = false;
+      releasePointerDrag();
+    });
+
+    window.addEventListener('pointercancel', () => {
+      state.pointer.pinching = false;
+      releasePointerDrag();
+    });
+
+    // --- Load User's Own Photos into Panels ---
+    photoUploadInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target && ev.target.result;
+          if (typeof dataUrl === 'string') {
+            const panel = createPanel({ title: file.name.slice(0, 12).toUpperCase(), dataUrl, isPhoto: true });
+            state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+
+      showToast(`LOADED ${files.length} PHOTO${files.length > 1 ? 'S' : ''}`);
+      photoUploadInput.value = '';
+    });
+
+    // --- HUD Action Dispatcher ---
+    async function triggerHudAction(action) {
+      await ensureMotionSensorPermission();
+
+      if (action && action.startsWith('zoomPreset:')) {
+        const val = parseFloat(action.split(':')[1] || '1');
+        await setCameraZoom(val);
+        showToast(`ZOOM ${state.zoomLevel.toFixed(1)}x`);
+        return;
+      }
+
+      if (action && action.startsWith('openSigil:')) {
+        const idx = Math.max(1, parseInt(action.split(':')[1] || '1', 10));
+        const spec = SIGIL_ARTWORKS[(idx - 1) % SIGIL_ARTWORKS.length];
+        const w = Math.round(Math.max(136, Math.min(188, Math.min(state.width, state.height) * 0.39)));
+        const h = Math.round(w * 1.24);
+        const panel = createPanel({
+          title: spec.title,
+          dataUrl: spec.getUrl(),
+          x: Math.max(12, Math.round((state.width - w) * 0.5)),
+          y: Math.max(12, Math.round((state.height - h) * 0.36)),
+          w,
+          h
+        });
+        state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+        showToast(`OPENED ${panel.title}`);
+        return;
+      }
+
+      switch (action) {
+        case 'addPanel': {
+          const panel = createPanel();
+          state.panels = state.panels.filter(p => p.id !== panel.id).concat(panel);
+          showToast(`ADDED ${panel.title}`);
+          break;
+        }
+        case 'centerPanels': {
+          const count = state.panels.length;
+          if (!count) {
+            showToast('NO PANELS TO CENTER');
+            break;
+          }
+          const spacing = 14;
+          const totalW = state.panels.reduce((acc, p) => acc + p.w, 0) + spacing * (count - 1);
+          let curX = Math.max(12, (state.width - totalW) * 0.5);
+          const cy = Math.max(12, Math.min(state.height - 260, state.height * 0.34));
+          for (const p of state.panels) {
+            p.x = Math.max(12, Math.min(state.width - p.w - 12, curX));
+            p.y = cy;
+            clampPanel(p);
+            curX += p.w + spacing;
+          }
+          showToast('PANELS CENTERED');
+          break;
+        }
+        case 'zoomReset': {
+          await setCameraZoom(1.0);
+          showToast('ZOOM RESET: 1.0X');
+          break;
+        }
+        case 'uploadPanel': {
+          // Browsers only open the photo picker for a real finger tap, not an air pinch
+          if (navigator.userActivation && !navigator.userActivation.isActive) {
+            showToast('TAP + PHOTO WITH YOUR FINGER');
+          } else {
+            photoUploadInput.click();
+          }
+          break;
+        }
+        case 'switchCamera': {
+          state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+          facingLabel.textContent = state.facingMode === 'environment' ? 'REAR' : 'FRONT';
+          await initCamera();
+          if (state.cameraActive && !state.handTrackingReady) {
+            await initHandTracking();
+          }
+          showToast(`CAMERA: ${state.facingMode.toUpperCase()}`);
+          break;
+        }
+        case 'resetPanels': {
+          releaseAllPanels();
+          spawnInitialPanels();
+          showToast('SIGILS RESET');
+          break;
+        }
+        case 'toggleHud': {
+          state.hudVisible = !state.hudVisible;
+          btnHudGrid.classList.toggle('active-toggle', state.hudVisible);
+          showToast(state.hudVisible ? 'HUD: ON' : 'HUD: OFF');
+          break;
+        }
+        case 'toggleVoice': {
+          toggleVoiceRecognition();
+          break;
+        }
+        case 'clearPanels': {
+          releaseAllPanels();
+          state.panels = [];
+          showToast('PANELS CLEARED');
+          break;
+        }
+        case 'saveClip': {
+          saveClip();
+          break;
+        }
+        case 'dismissClip': {
+          recordingResultBar.classList.add('hidden');
+          break;
+        }
+        case 'toggleRecord': {
+          toggleRecording();
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    // Direct, reliable click handlers on all dock & zoom buttons
+    document.querySelectorAll('[data-hud-action]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerHudAction(btn.dataset.hudAction);
+      });
+    });
+
+    // --- Voice Commands (Web Speech API) ---
+    // A command only runs when it is "interface" + an exact phrase at the end of what was
+    // heard, so ordinary speech during a presentation doesn't trigger anything.
+    const WAKE_WORD = 'interface';
+
+    // "careful" commands remove things, so they wait a little longer before running
+    const VOICE_COMMANDS = [
+      { phrases: ['open sigil 1', 'open sigil one', 'sigil 1', 'sigil one'], run: () => triggerHudAction('openSigil:1') },
+      { phrases: ['open sigil 2', 'open sigil two', 'sigil 2', 'sigil two'], run: () => triggerHudAction('openSigil:2') },
+      { phrases: ['center panels', 'center'], run: () => triggerHudAction('centerPanels') },
+      { phrases: ['zoom reset', 'reset zoom'], run: () => triggerHudAction('zoomReset') },
+      { phrases: ['add panel', 'add sigil', 'add photo'], run: () => triggerHudAction('addPanel') },
+      { phrases: ['reset panels'], careful: true, run: () => triggerHudAction('resetPanels') },
+      { phrases: ['clear panels'], careful: true, run: () => triggerHudAction('clearPanels') },
+      { phrases: ['switch camera'], run: () => triggerHudAction('switchCamera') },
+      { phrases: ['zoom in'], run: () => setCameraZoom(state.zoomLevel + 0.5) },
+      { phrases: ['zoom out'], run: () => setCameraZoom(state.zoomLevel - 0.5) },
+      { phrases: ['start recording', 'record'], run: () => { if (!state.isRecording) triggerHudAction('toggleRecord'); } },
+      { phrases: ['stop recording', 'stop'], run: () => { if (state.isRecording) triggerHudAction('toggleRecord'); } },
+      { phrases: ['show stats', 'hide stats'], run: () => toggleStats() }
+    ];
+
+    function parseVoiceCommand(transcript) {
+      const words = transcript
+        .toLowerCase()
+        .replace(/inter[\s-]face/g, WAKE_WORD)
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .split(' ');
+      const wakeIndex = words.lastIndexOf(WAKE_WORD);
+      if (wakeIndex === -1) return null;
+
+      const spoken = words.slice(wakeIndex + 1);
+      const phrase = spoken.join(' ').replace(/^please | please$/g, '');
+      return { spoken, phrase, command: VOICE_COMMANDS.find(c => c.phrases.includes(phrase)) || null };
+    }
+
+    let lastVoiceCommand = null;
+    let lastVoiceCommandTime = 0;
+
+    function runVoiceCommand(command) {
+      const now = performance.now();
+      if (command === lastVoiceCommand && now - lastVoiceCommandTime < 1500) return;
+      lastVoiceCommand = command;
+      lastVoiceCommandTime = now;
+      command.run();
+    }
+
+    // Acts on words while they are still arriving instead of waiting for a long pause
+    function createCommandListener() {
+      let timer = null;
+      let pending = null;
+      let done = false;
+
+      return (transcript, isFinal) => {
+        const heard = parseVoiceCommand(transcript);
+        const command = heard ? heard.command : null;
+
+        if (!isFinal) {
+          if (done || command === pending) return;
+          clearTimeout(timer);
+          pending = command;
+          if (command) {
+            timer = setTimeout(() => {
+              done = true;
+              runVoiceCommand(command);
+            }, command.careful ? 700 : 250);
+          }
+          return;
+        }
+
+        clearTimeout(timer);
+        pending = null;
+        if (!done) {
+          if (command) {
+            runVoiceCommand(command);
+          } else if (heard && heard.spoken.length > 0 && heard.spoken.length <= 3) {
+            showToast(`UNKNOWN COMMAND: ${heard.phrase.toUpperCase()}`);
+          }
+        }
+        done = false;
+      };
+    }
+
+    // --- Shared microphone (used by both the recorder and in-app voice) ---
+    let micPromise = null;
+    let micUsers = 0;
+
+    async function acquireMic() {
+      micUsers += 1;
+      if (!micPromise) {
+        // Nothing is played back, so echo cancellation isn't needed
+        micPromise = navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+      }
+      try {
+        return await micPromise;
+      } catch (err) {
+        micUsers -= 1;
+        micPromise = null;
+        throw err;
+      }
+    }
+
+    function releaseMic() {
+      if (micUsers === 0) return;
+      micUsers -= 1;
+      if (micUsers === 0 && micPromise) {
+        micPromise.then(stream => stream.getTracks().forEach(track => track.stop()), () => {});
+        micPromise = null;
+      }
+    }
+
+    // --- In-app speech recognition (Vosk): works while recording because it shares our mic ---
+    const OFFLINE_VOICE_SCRIPT = 'https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js';
+    const OFFLINE_VOICE_MODEL = 'https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz';
+    let offlineModelPromise = null;
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => {
+          script.remove();
+          reject(new Error(`Could not load ${src}`));
+        };
+        document.head.appendChild(script);
+      });
+    }
+
+    function loadOfflineModel() {
+      if (!offlineModelPromise) {
+        offlineModelPromise = (async () => {
+          await loadScript(OFFLINE_VOICE_SCRIPT);
+          let timeout;
+          try {
+            return await Promise.race([
+              window.Vosk.createModel(OFFLINE_VOICE_MODEL),
+              new Promise((_, reject) => {
+                timeout = setTimeout(() => reject(new Error('Voice model timed out')), 90000);
+              })
+            ]);
+          } finally {
+            clearTimeout(timeout);
+          }
+        })().catch(err => {
+          offlineModelPromise = null;
+          throw err;
+        });
+      }
+      return offlineModelPromise;
+    }
+
+    async function startOfflineVoice(session) {
+      const model = await loadOfflineModel();
+      if (session !== state.voiceSession) return;
+      const stream = await acquireMic();
+      let audio = null;
+      try {
+        if (session !== state.voiceSession) {
+          releaseMic();
+          return;
+        }
+        audio = new AudioContext();
+        // Limiting recognition to our command phrases makes it faster and more accurate
+        const grammar = VOICE_COMMANDS.flatMap(c => c.phrases.map(p => `${WAKE_WORD} ${p}`));
+        const recognizer = new model.KaldiRecognizer(audio.sampleRate, JSON.stringify([...grammar, '[unk]']));
+        const listen = createCommandListener();
+        recognizer.on('partialresult', m => { if (session === state.voiceSession) listen(m.result.partial || '', false); });
+        recognizer.on('result', m => { if (session === state.voiceSession) listen(m.result.text || '', true); });
+
+        const source = audio.createMediaStreamSource(stream);
+        const processor = audio.createScriptProcessor(2048, 1, 1);
+        processor.onaudioprocess = (e) => {
+          try {
+            recognizer.acceptWaveform(e.inputBuffer);
+          } catch (err) {
+            console.warn('Voice audio error:', err);
+          }
+        };
+        source.connect(processor);
+        processor.connect(audio.destination); // required for processing; it outputs silence
+
+        const resume = () => audio.resume().catch(() => {});
+        window.addEventListener('pointerdown', resume);
+        resume();
+
+        state.stopOfflineVoice = () => {
+          window.removeEventListener('pointerdown', resume);
+          processor.onaudioprocess = null;
+          source.disconnect();
+          processor.disconnect();
+          audio.close().catch(() => {});
+          recognizer.remove();
+          releaseMic();
+        };
+      } catch (err) {
+        if (audio) audio.close().catch(() => {});
+        releaseMic();
+        throw err;
+      }
+    }
+
+    function setVoiceUI(mode) {
+      const on = mode === 'on';
+      voiceDot.className = `w-2 h-2 rounded-full shrink-0 pointer-events-none ${
+        on ? 'bg-[#ff8c24] shadow-[0_0_8px_#ff8c24]' : mode === 'loading' ? 'bg-[#ffb347] animate-pulse' : 'bg-zinc-400'
+      }`;
+      voiceLabel.textContent = mode === 'loading' ? 'LOADING' : 'VOICE';
+      btnVoice.classList.toggle('active-toggle', on);
+    }
+
+    function stopVoice() {
+      state.voiceSession += 1;
+      state.voiceActive = false;
+      state.voiceStarting = false;
+      state.voiceEngine = null;
+      if (state.stopOfflineVoice) {
+        state.stopOfflineVoice();
+        state.stopOfflineVoice = null;
+      }
+      if (state.recognition) {
+        try {
+          state.recognition.stop();
+        } catch (_) {}
+      }
+      setVoiceUI('off');
+    }
+
+    function showQuickCommandFallback(reasonText) {
+      micDiagLabel.textContent = reasonText;
+      quickCmdBar.classList.remove('hidden');
+    }
+
+    function hideQuickCommandFallback() {
+      quickCmdBar.classList.add('hidden');
+    }
+
+    function classifyMicError(err) {
+      if (!window.isSecureContext) {
+        return 'NON-SECURE CONTEXT (HTTPS REQUIRED)';
+      }
+      if (window.self !== window.top) {
+        return 'EMBEDDED FRAME BLOCKED MIC — USE COMMAND BAR';
+      }
+      const name = (err && (err.name || err.error)) || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'not-allowed') {
+        return 'MIC BLOCKED IN CHROME — USE COMMAND BAR';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'audio-capture') {
+        return 'NO MICROPHONE DETECTED — USE COMMAND BAR';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'MIC IN USE BY ANOTHER APP — USE COMMAND BAR';
+      }
+      if (name === 'SecurityError') {
+        return 'MIC SECURITY BLOCKED — USE COMMAND BAR';
+      }
+      return 'MIC PROMPT UNAVAILABLE — USE COMMAND BAR';
+    }
+
+    async function queryAndRequestMicrophone() {
+      if (!window.isSecureContext) {
+        return { ok: false, reason: 'NON-SECURE CONTEXT (HTTPS REQUIRED)' };
+      }
+      if (window.self !== window.top) {
+        return { ok: false, reason: 'SANDBOXED/EMBEDDED FRAME — USE COMMAND BAR' };
+      }
+
+      let permState = 'prompt';
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        try {
+          const status = await navigator.permissions.query({ name: 'microphone' });
+          permState = status.state || 'prompt';
+          if (permState === 'denied') {
+            return { ok: false, reason: 'MIC PERMISSION DENIED IN CHROME' };
+          }
+        } catch (_) {}
+      }
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        return { ok: false, reason: 'GETUSERMEDIA AUDIO UNSUPPORTED' };
+      }
+
+      let tempStream = null;
+      try {
+        tempStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        return { ok: true, reason: 'MIC ACCESS GRANTED' };
+      } catch (err) {
+        return { ok: false, reason: classifyMicError(err) };
+      } finally {
+        if (tempStream) {
+          tempStream.getTracks().forEach(track => track.stop());
+        }
+      }
+    }
+
+    function setupSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.interimResults = true;
+      rec.continuous = true;
+
+      let listeners = [];
+      rec.onstart = () => {
+        listeners = [];
+        if (state.voiceEngine !== 'browser') return;
+        setVoiceUI('on');
+        hideQuickCommandFallback();
+      };
+
+      rec.onerror = (ev) => {
+        const errCode = ev && ev.error ? ev.error : '';
+        // A pause in speech is normal; onend restarts listening
+        if (errCode === 'no-speech') return;
+        if (state.voiceEngine !== 'browser') return;
+        stopVoice();
+        const diag = classifyMicError({ error: errCode });
+        showToast(diag);
+        showQuickCommandFallback(diag);
+      };
+
+      rec.onresult = (event) => {
+        if (state.voiceEngine !== 'browser') return;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (!listeners[i]) listeners[i] = createCommandListener();
+          listeners[i](event.results[i][0].transcript, event.results[i].isFinal);
+        }
+      };
+
+      rec.onend = () => {
+        if (state.voiceEngine !== 'browser') return;
+        try {
+          rec.start();
+        } catch (_) {
+          stopVoice();
+        }
+      };
+
+      return rec;
+    }
+
+    function startBrowserVoice() {
+      if (!state.recognition) state.recognition = setupSpeechRecognition();
+      if (!state.recognition) throw new Error('unsupported');
+      state.voiceEngine = 'browser';
+      state.voiceActive = true;
+      state.recognition.start();
+    }
+
+    async function toggleVoiceRecognition() {
+      if (state.voiceActive || state.voiceStarting) {
+        stopVoice();
+        showToast('VOICE OFF');
+        return;
+      }
+
+      const session = ++state.voiceSession;
+      state.voiceStarting = true;
+      setVoiceUI('loading');
+
+      const micCheck = await queryAndRequestMicrophone();
+      if (session !== state.voiceSession) return;
+      if (!micCheck.ok) {
+        stopVoice();
+        showToast(micCheck.reason);
+        showQuickCommandFallback(micCheck.reason);
+        return;
+      }
+
+      showToast('LOADING VOICE (FIRST TIME TAKES LONGER)');
+      try {
+        await startOfflineVoice(session);
+        if (session !== state.voiceSession) return;
+        state.voiceStarting = false;
+        state.voiceEngine = 'offline';
+        state.voiceActive = true;
+        setVoiceUI('on');
+        hideQuickCommandFallback();
+        showToast('SAY "INTERFACE" + COMMAND');
+      } catch (err) {
+        console.warn('In-app voice unavailable:', err);
+        if (session !== state.voiceSession) return;
+        state.voiceStarting = false;
+        try {
+          startBrowserVoice();
+          showToast('BASIC VOICE — WON\'T HEAR WHILE RECORDING');
+        } catch (fallbackErr) {
+          stopVoice();
+          const diag = classifyMicError(fallbackErr);
+          showToast(diag);
+          showQuickCommandFallback(diag);
+        }
+      }
+    }
+
+    // --- Full HD Recorder: camera + AR layer + microphone ---
+    const RECORD_FPS = 30;
+
+    // Prefer H.264 MP4: phones encode it in hardware and the gallery app plays it
+    function pickRecordingType(hasAudio) {
+      const a = (codec) => (hasAudio ? `,${codec}` : '');
+      return [
+        `video/mp4;codecs=avc1.640028${a('mp4a.40.2')}`,
+        `video/mp4;codecs=avc1.4d0028${a('mp4a.40.2')}`,
+        `video/mp4;codecs=avc1.42e028${a('mp4a.40.2')}`,
+        `video/webm;codecs=vp8${a('opus')}`,
+        `video/webm;codecs=vp9${a('opus')}`,
+        'video/webm'
+      ].find(type => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) || '';
+    }
+
+    function createRecordingSurface() {
+      const frame = getFrameRect();
+      // 1080 on the short side, at most 1920 on the long side
+      const scale = Math.min(1080 / Math.min(frame.w, frame.h), 1920 / Math.max(frame.w, frame.h));
+      const surface = document.createElement('canvas');
+      surface.width = Math.round((frame.w * scale) / 2) * 2;
+      surface.height = Math.round((frame.h * scale) / 2) * 2;
+      return { canvas: surface, ctx: surface.getContext('2d', { alpha: false }), lastFrame: 0 };
+    }
+
+    function drawRecordingFrame(now) {
+      const { canvas: surface, ctx: out } = state.record;
+      const frame = getFrameRect();
+      // Output size is fixed; if the phone is turned mid-clip the picture is fitted inside it
+      const scale = Math.min(surface.width / frame.w, surface.height / frame.h);
+
+      out.setTransform(1, 0, 0, 1, 0, 0);
+      out.fillStyle = '#000';
+      out.fillRect(0, 0, surface.width, surface.height);
+      out.save();
+      out.setTransform(
+        scale, 0, 0, scale,
+        (surface.width - frame.w * scale) * 0.5 - frame.x * scale,
+        (surface.height - frame.h * scale) * 0.5 - frame.y * scale
+      );
+      out.beginPath();
+      out.rect(frame.x, frame.y, frame.w, frame.h);
+      out.clip();
+      if (state.cameraActive && sourceVideo.readyState >= 2) drawCameraInto(out);
+      ctx = out;
+      try {
+        drawScene(now);
+      } finally {
+        ctx = screenCtx;
+        out.restore();
+      }
+      state.record.lastFrame = now;
+    }
+
+    function saveClip() {
+      if (!state.clip) return;
+      const link = document.createElement('a');
+      link.href = state.clip.url;
+      link.download = state.clip.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      state.clip.saved = true;
+      showToast('SAVING TO DOWNLOADS');
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+      if (state.isRecording || (state.clip && !state.clip.saved)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    async function startRecording() {
+      if (state.clip && !state.clip.saved) saveClip(); // don't lose the previous take
+
+      let micStream = null;
+      try {
+        micStream = await acquireMic();
+      } catch (err) {
+        console.warn('Microphone unavailable for recording:', err);
+      }
+
+      let stream = null;
+      let released = false;
+      const releaseTracks = () => {
+        if (released) return;
+        released = true;
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        if (micStream) releaseMic();
+      };
+
+      try {
+        state.record = createRecordingSurface();
+        drawRecordingFrame(performance.now());
+        stream = state.record.canvas.captureStream(RECORD_FPS);
+
+        // The recorder gets its own copy of the mic track, so voice keeps working afterwards
+        const micTrack = micStream ? micStream.getAudioTracks()[0].clone() : null;
+        if (micTrack) {
+          stream.addTrack(micTrack);
+          micTrack.onmute = () => showToast('MIC MUTED — NO SOUND');
+          micTrack.onended = () => showToast('MIC LOST — NO SOUND');
+        }
+
+        const mimeType = pickRecordingType(Boolean(micTrack));
+        const options = { videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 };
+        if (mimeType) options.mimeType = mimeType;
+        const recorder = new MediaRecorder(stream, options);
+
+        const chunks = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onerror = () => showToast('RECORDING ERROR');
+
+        recorder.onstop = () => {
+          releaseTracks();
+          // Also covers the recorder stopping by itself
+          if (state.mediaRecorder === recorder && state.isRecording) setRecordingStopped();
+          const type = recorder.mimeType || mimeType || 'video/webm';
+          const blob = new Blob(chunks, { type });
+          if (state.clip) URL.revokeObjectURL(state.clip.url);
+          state.clip = {
+            url: URL.createObjectURL(blob),
+            name: `video-interface-${Date.now()}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
+            saved: false
+          };
+          downloadClipLink.href = state.clip.url;
+          downloadClipLink.download = state.clip.name;
+          recordingResultBar.classList.remove('hidden');
+          showToast('CLIP READY — PRESS SAVE');
+        };
+
+        recorder.start(1000);
+        state.mediaRecorder = recorder;
+        state.isRecording = true;
+        recLabel.textContent = micTrack ? 'STOP' : 'STOP (NO MIC)';
+        recIndicator.classList.add('animate-ping');
+        recordingResultBar.classList.add('hidden');
+        if (!micTrack) showToast('NO MIC — RECORDING WITHOUT SOUND');
+        else if (state.voiceEngine === 'browser') showToast('PINCH STOP TO FINISH');
+        else showToast('RECORDING');
+      } catch (err) {
+        console.warn('Recording failed:', err);
+        releaseTracks();
+        showToast('RECORD UNSUPPORTED');
+      }
+    }
+
+    function setRecordingStopped() {
+      state.isRecording = false;
+      recLabel.textContent = 'REC';
+      recIndicator.classList.remove('animate-ping');
+    }
+
+    async function toggleRecording() {
+      if (state.recordingBusy) return; // still waiting for the microphone
+      if (!state.isRecording) {
+        state.recordingBusy = true;
+        try {
+          await startRecording();
+        } finally {
+          state.recordingBusy = false;
+        }
+      } else {
+        setRecordingStopped();
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          state.mediaRecorder.stop();
+        }
+      }
+    }
+
+    // --- Chamfered Geometry Path Helper ---
+    function chamferRectPath(context, x, y, w, h, cut) {
+      const c = Math.min(cut, w * 0.25, h * 0.25);
+      context.beginPath();
+      context.moveTo(x + c, y);
+      context.lineTo(x + w - c, y);
+      context.lineTo(x + w, y + c);
+      context.lineTo(x + w, y + h - c);
+      context.lineTo(x + w - c, y + h);
+      context.lineTo(x + c, y + h);
+      context.lineTo(x, y + h - c);
+      context.lineTo(x, y + c);
+      context.closePath();
+    }
+
+    // --- Subtle HUD Corner Framing Guides ---
+    function drawHudOverlay() {
+      if (!state.hudVisible) return;
+
+      const frame = getFrameRect();
+      const m = 14;
+      const len = 24;
+      const left = frame.x + m;
+      const right = frame.x + frame.w - m;
+      const top = frame.y + m;
+      const bottom = Math.min(frame.y + frame.h - m, state.height - 114); // above zoom bar & dock
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 140, 36, 0.38)';
+      ctx.lineWidth = 1.6;
+      for (const [x, y, dx, dy] of [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y + len * dy);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + len * dx, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // --- Floating Panels: each look is drawn once, then reused every frame (fast) ---
+    const SPRITE_PAD = 32;
+    const SPRITE_SCALE = 3;
+
+    function renderPanelSprite(panel, look) {
+      const sprite = document.createElement('canvas');
+      sprite.width = Math.ceil((panel.w + SPRITE_PAD * 2) * SPRITE_SCALE);
+      sprite.height = Math.ceil((panel.h + SPRITE_PAD * 2) * SPRITE_SCALE);
+      const c = sprite.getContext('2d');
+      c.scale(SPRITE_SCALE, SPRITE_SCALE);
+      const x = SPRITE_PAD;
+      const y = SPRITE_PAD;
+      const isDragged = look === 'drag';
+      const isHovered = look === 'hover';
+
+      c.shadowColor = isDragged ? '#ffb347' : '#ff8c24';
+      c.shadowBlur = (isDragged ? 26 : isHovered ? 18 : 10) * SPRITE_SCALE;
+
+      // Outer obsidian panel frame
+      c.fillStyle = 'rgba(14, 16, 22, 0.88)';
+      c.strokeStyle = isDragged ? '#ffffff' : (isHovered ? '#ffb347' : '#ff8c24');
+      c.lineWidth = isDragged ? 2.4 : 1.6;
+      chamferRectPath(c, x, y, panel.w, panel.h, 12);
+      c.fill();
+      c.stroke();
+      c.shadowBlur = 0;
+
+      // Inner brushed titanium trim line
+      c.strokeStyle = 'rgba(230, 232, 236, 0.32)';
+      c.lineWidth = 1;
+      chamferRectPath(c, x + 3, y + 3, panel.w - 6, panel.h - 6, 10);
+      c.stroke();
+
+      // Image viewport inside panel
+      const pad = 7;
+      const headerH = 20;
+      const imgX = x + pad;
+      const imgY = y + headerH;
+      const imgW = panel.w - pad * 2;
+      const imgH = panel.h - headerH - pad;
+      const img = panel.img;
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        c.save();
+        chamferRectPath(c, imgX, imgY, imgW, imgH, 6);
+        c.clip();
+        c.imageSmoothingQuality = 'high';
+        if (panel.isPhoto) {
+          // Fill the viewport without distorting the photo
+          const fit = Math.max(imgW / img.naturalWidth, imgH / img.naturalHeight);
+          const w = img.naturalWidth * fit;
+          const h = img.naturalHeight * fit;
+          c.drawImage(img, imgX + (imgW - w) * 0.5, imgY + (imgH - h) * 0.5, w, h);
+        } else {
+          c.drawImage(img, imgX, imgY, imgW, imgH);
+        }
+        c.restore();
+      }
+
+      // Panel title header & indicator dot
+      c.fillStyle = '#ffb347';
+      c.beginPath();
+      c.arc(x + 13, y + 12, 2.5, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = '#e6e8ec';
+      c.font = 'bold 10px "Orbitron", sans-serif';
+      c.fillText(panel.title, x + 20, y + 15);
+
+      return sprite;
+    }
+
+    // Redraw once web fonts arrive
+    if (document.fonts) document.fonts.ready.then(() => state.panels.forEach(p => { p.sprites = {}; }));
+
+    function drawPanels(now) {
+      const t = (now - state.startTime) * 0.002;
+
+      for (const panel of state.panels) {
+        const isDragged = isPanelHeld(panel.id);
+        const isHovered = [state.pointer, ...state.hands].some(g => g.hoveredPanelId === panel.id);
+        const look = isDragged ? 'drag' : isHovered ? 'hover' : 'idle';
+        const floatY = isDragged ? 0 : Math.sin(t + panel.floatPhase) * 2.5;
+        const sprite = panel.sprites[look] || (panel.sprites[look] = renderPanelSprite(panel, look));
+
+        ctx.drawImage(
+          sprite,
+          panel.x - SPRITE_PAD,
+          panel.y + floatY - SPRITE_PAD,
+          sprite.width / SPRITE_SCALE,
+          sprite.height / SPRITE_SCALE
+        );
+      }
+    }
+
+    // --- Draw Hand Skeleton & Amber-Gold Geometric Reticle ---
+    const HAND_CONNECTIONS = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16],
+      [13, 17], [17, 18], [18, 19], [19, 20],
+      [0, 17]
+    ];
+
+    function drawHandSkeleton(hand) {
+      const { points } = hand;
+
+      ctx.save();
+      ctx.strokeStyle = hand.pinching ? '#ffb347' : 'rgba(255, 140, 36, 0.72)';
+      ctx.lineWidth = 1.8;
+
+      for (const [a, b] of HAND_CONNECTIONS) {
+        ctx.beginPath();
+        ctx.moveTo(points[a].x, points[a].y);
+        ctx.lineTo(points[b].x, points[b].y);
+        ctx.stroke();
+      }
+
+      points.forEach((pt, i) => {
+        const isTip = i === 4 || i === 8;
+        ctx.fillStyle = isTip ? '#ffffff' : '#ff8c24';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isTip ? 4.5 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function drawReticle(grabber, now) {
+      const { x, y, pinching } = grabber;
+      const hovering = grabber.hoveredElement !== null;
+      const r = pinching ? 11 : (hovering ? 21 : 17 + Math.sin(now * 0.008) * 2);
+
+      ctx.save();
+      chamferRectPath(ctx, x - r, y - r, r * 2, r * 2, r * 0.55);
+      // Soft glow as a wide faint stroke (canvas shadow blur is too slow to redraw every frame)
+      ctx.strokeStyle = hovering ? 'rgba(255, 255, 255, 0.25)' : 'rgba(255, 140, 36, 0.28)';
+      ctx.lineWidth = hovering ? 9 : 7;
+      ctx.stroke();
+
+      ctx.strokeStyle = pinching || hovering ? '#ffffff' : '#ffb347';
+      ctx.lineWidth = pinching || hovering ? 2.6 : 1.8;
+
+      ctx.stroke();
+
+      ctx.fillStyle = pinching ? '#ff8c24' : '#e6e8ec';
+      ctx.beginPath();
+      ctx.arc(x, y, pinching ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHandsAndReticles(now) {
+      for (const hand of state.hands) {
+        drawHandSkeleton(hand);
+        drawReticle(hand, now);
+      }
+      // The touch / mouse reticle only shows when no hand is in view
+      if (state.hands.length === 0 && state.pointer.visible) drawReticle(state.pointer, now);
+    }
+
+    // --- Performance readout ---
+    let statsTimer = null;
+
+    function toggleStats() {
+      if (statsTimer) {
+        clearInterval(statsTimer);
+        statsTimer = null;
+        statsPanel.classList.add('hidden');
+        return;
+      }
+      let last = performance.now();
+      state.renderCount = 0;
+      state.detectCount = 0;
+      statsPanel.textContent = 'MEASURING…';
+      statsPanel.classList.remove('hidden');
+      statsTimer = setInterval(() => {
+        const now = performance.now();
+        const per = (count) => Math.round((count * 1000) / (now - last));
+        const settings = activeVideoTrack ? activeVideoTrack.getSettings() : {};
+        statsPanel.textContent = [
+          `SCREEN ${per(state.renderCount)} fps`,
+          `HANDS  ${per(state.detectCount)} fps / ${state.detectMs.toFixed(0)} ms`,
+          `CAMERA ${sourceVideo.videoWidth}x${sourceVideo.videoHeight} @ ${Math.round(settings.frameRate || 0)}`,
+          `REC    ${state.isRecording ? `${state.record.canvas.width}x${state.record.canvas.height} ${state.mediaRecorder.mimeType}` : 'off'}`,
+          `VOICE  ${state.voiceEngine || 'off'}`
+        ].join('\n');
+        last = now;
+        state.renderCount = 0;
+        state.detectCount = 0;
+      }, 1000);
+    }
+    zoomBadge.addEventListener('click', toggleStats);
+
+    // --- Main Animation Loop ---
+    function drawScene(now) {
+      if (!state.cameraActive) drawFallbackBackground(now);
+      drawHudOverlay();
+      drawPanels(now);
+      drawHandsAndReticles(now);
+    }
+
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(100, Math.max(0, now - lastFrameTime));
+      lastFrameTime = now;
+
+      try {
+        processHandFrame(now);
+      } catch (err) {
+        console.warn('Hand detection error:', err);
+      }
+      syncVideoLayout();
+      animateHands(dt);
+
+      ctx.clearRect(0, 0, state.width, state.height);
+      drawScene(now);
+      if (state.isRecording && now - state.record.lastFrame >= 1000 / RECORD_FPS - 5) {
+        drawRecordingFrame(now);
+      }
+      state.renderCount += 1;
+    }
+
+    applyStageLayout();
+    spawnInitialPanels();
+    requestAnimationFrame(animate);
+
+    (async () => {
+      await initCamera();
+      if (state.cameraActive) {
+        await initHandTracking();
+      }
+    })();
+  </script>
+</body>
+</html>
